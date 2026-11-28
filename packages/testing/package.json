@@ -1,0 +1,68 @@
+{
+  "name": "@surgijs/testing",
+  "version": "0.0.0",
+  "description": "Test helpers for SurgiJS components: render, flush, fireEvent and stubs for browser APIs that happy-dom lacks.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": [
+    "./dist/setup.js"
+  ],
+  "files": [
+    "dist"
+  ],
+  "keywords": [
+    "surgijs",
+    "testing",
+    "web-components",
+    "happy-dom",
+    "vitest"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SurgiJS/surgijs.git",
+    "directory": "packages/testing"
+  },
+  "homepage": "https://surgijs.github.io/surgijs/guide/testing",
+  "publishConfig": {
+    "access": "public"
+  },
+  "bugs": "https://github.com/SurgiJS/surgijs/issues",
+  "exports": {
+    ".": {
+      "@surgijs/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./stubs": {
+      "@surgijs/source": "./src/stubs.ts",
+      "types": "./dist/stubs.d.ts",
+      "import": "./dist/stubs.js"
+    },
+    "./setup": {
+      "@surgijs/source": "./src/setup.ts",
+      "types": "./dist/setup.d.ts",
+      "import": "./dist/setup.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@surgijs/core": ">=0.7.0 <1.0.0",
+    "vitest": ">=2"
+  },
+  "peerDependenciesMeta": {
+    "vitest": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@surgijs/compiler": "workspace:*",
+    "@surgijs/core": "workspace:*",
+    "happy-dom": "^20.0.10"
+  }
+}

@@ -18,6 +18,7 @@
     "Props are getters: read them in JSX as {title} and call them in plain TypeScript as step().",
     "Use useState, useMemo and useEffect from @surgijs/core for reactivity; use For, Show, Switch, Portal and ErrorBoundary for control flow instead of array.map and ternaries over elements.",
     "Server rendering comes from @surgijs/core/server (renderToString, renderToStream); the client adopts the server markup with enableHydration from @surgijs/core/hydrate.",
+    "Test components with @surgijs/testing: render(), fireEvent() and the @surgijs/testing/setup Vitest setup file, which stubs browser APIs that happy-dom lacks.",
     "@surgijs/store is independent of the runtime; @surgijs/ui components need @surgijs/core as a peer."
   ]
 }

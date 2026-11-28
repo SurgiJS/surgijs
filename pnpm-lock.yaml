@@ -268,6 +268,22 @@ importers:
         specifier: ^20.0.10
         version: 20.14.6
 
+  packages/testing:
+    dependencies:
+      vitest:
+        specifier: '>=2'
+        version: 4.1.12(@types/node@22.20.5)(happy-dom@20.14.6)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1))
+    devDependencies:
+      '@surgijs/compiler':
+        specifier: workspace:*
+        version: link:../compiler
+      '@surgijs/core':
+        specifier: workspace:*
+        version: link:../surgijs
+      happy-dom:
+        specifier: ^20.0.10
+        version: 20.14.6
+
   packages/ui:
     devDependencies:
       '@angular/compiler':
@@ -7313,6 +7329,14 @@ snapshots:
     optionalDependencies:
       vite: 7.3.8(@types/node@22.20.5)(lightningcss@1.33.0)(yaml@2.9.1)
 
+  '@vitest/mocker@4.1.12(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1))':
+    dependencies:
+      '@vitest/spy': 4.1.12
+      estree-walker: 3.0.3
+      magic-string: 0.30.21
+    optionalDependencies:
+      vite: 8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
+
   '@vitest/pretty-format@3.2.4':
     dependencies:
       tinyrainbow: 2.0.0
@@ -10001,6 +10025,34 @@ snapshots:
       tinyglobby: 0.2.17
       tinyrainbow: 3.2.0
       vite: 7.3.8(@types/node@22.20.5)(lightningcss@1.33.0)(yaml@2.9.1)
+      why-is-node-running: 2.3.0
+    optionalDependencies:
+      '@types/node': 22.20.5
+      happy-dom: 20.14.6
+    transitivePeerDependencies:
+      - msw
+
+  vitest@4.1.12(@types/node@22.20.5)(happy-dom@20.14.6)(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)):
+    dependencies:
+      '@vitest/expect': 4.1.12
+      '@vitest/mocker': 4.1.12(vite@8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1))
+      '@vitest/pretty-format': 4.1.12
+      '@vitest/runner': 4.1.12
+      '@vitest/snapshot': 4.1.12
+      '@vitest/spy': 4.1.12
+      '@vitest/utils': 4.1.12
+      es-module-lexer: 2.3.2
+      expect-type: 1.4.0
+      magic-string: 0.30.21
+      obug: 2.2.1
+      pathe: 2.0.3
+      picomatch: 4.0.7
+      std-env: 4.3.0
+      tinybench: 2.9.0
+      tinyexec: 1.3.1
+      tinyglobby: 0.2.17
+      tinyrainbow: 3.2.0
+      vite: 8.4.0(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 22.20.5

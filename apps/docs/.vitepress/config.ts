@@ -63,6 +63,7 @@ export default defineConfig({
           { text: 'SSR and hydration', link: '/guide/ssr' },
           { text: 'Astro', link: '/guide/astro' },
           { text: 'Next.js App Router', link: '/guide/nextjs' },
+          { text: 'Testing', link: '/guide/testing' },
           { text: 'Performance', link: '/guide/performance' },
         ],
       },
