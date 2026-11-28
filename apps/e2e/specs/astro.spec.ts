@@ -3,17 +3,18 @@ import { expect, test } from './helpers';
 const BASE = 'http://127.0.0.1:4401';
 
 test.describe('Astro', () => {
-  test('server markup is styled and readable without JavaScript', async ({ browser }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false });
-    const page = await context.newPage();
-    await page.goto(BASE);
-    const counter = page.locator('my-counter').first();
-    await expect(counter.getByRole('heading', { name: 'Loaded' })).toBeVisible();
-    await expect(counter.locator('output')).toHaveText('0');
-    await expect(counter.locator('em')).toHaveText('Slotted text');
-    await expect(page.locator('my-badge')).toContainText('Children stay');
-    expect(await counter.evaluate((el) => getComputedStyle(el).display)).toBe('block');
-    await context.close();
+  test.describe('without JavaScript', () => {
+    test.use({ javaScriptEnabled: false });
+
+    test('server markup is styled and readable', async ({ page }) => {
+      await page.goto(BASE);
+      const counter = page.locator('my-counter').first();
+      await expect(counter.getByRole('heading', { name: 'Loaded' })).toBeVisible();
+      await expect(counter.locator('output')).toHaveText('0');
+      await expect(counter.locator('em')).toHaveText('Slotted text');
+      await expect(page.locator('my-badge')).toContainText('Children stay');
+      expect(await counter.evaluate((el) => getComputedStyle(el).display)).toBe('block');
+    });
   });
 
   test('client:load hydrates in place and reads attributes by type', async ({ page }) => {

@@ -3,14 +3,15 @@ import { expect, test } from './helpers';
 const BASE = 'http://127.0.0.1:4402';
 
 test.describe('Next.js App Router', () => {
-  test('server markup is a declarative shadow root before any script', async ({ browser }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false });
-    const page = await context.newPage();
-    await page.goto(BASE);
-    const counter = page.locator('my-counter');
-    await expect(counter.getByRole('heading', { name: 'Server' })).toBeVisible();
-    await expect(counter.locator('output')).toHaveText('0');
-    await context.close();
+  test.describe('without JavaScript', () => {
+    test.use({ javaScriptEnabled: false });
+
+    test('server markup is a declarative shadow root', async ({ page }) => {
+      await page.goto(BASE);
+      const counter = page.locator('my-counter');
+      await expect(counter.getByRole('heading', { name: 'Server' })).toBeVisible();
+      await expect(counter.locator('output')).toHaveText('0');
+    });
   });
 
   test('hydration adopts the server nodes and the counter works', async ({ page }) => {
