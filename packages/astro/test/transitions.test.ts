@@ -48,7 +48,7 @@ describe('expandShadowRoots', () => {
   it('parses the host again with setHTMLUnsafe when the browser has it, so no root is attached imperatively', () => {
     const doc = parse('<body><x-d><template shadowrootmode="open"><b>in</b></template></x-d></body>');
     const parsed: string[] = [];
-    const proto = Element.prototype as Element & { setHTMLUnsafe?: (html: string) => void };
+    const proto = Element.prototype as unknown as { setHTMLUnsafe?: (html: string) => void };
     proto.setHTMLUnsafe = function (this: Element, html: string) {
       parsed.push(html);
       this.innerHTML = html;
