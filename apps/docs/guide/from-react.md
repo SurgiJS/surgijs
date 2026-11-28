@@ -41,7 +41,7 @@ const Price = (props: ReactiveProps<{ amount: number }>) => {
 
 Use `useMemo` or a plain arrow for derived values, as in `live` above.
 
-**Do not destructure into values.** `const { amount } = props` keeps the getter. `const amount = props.amount()` reads it once. The same holds for objects: `{ count }` in an object literal stores the current value, and the compiler warns about it.
+**Do not destructure into values.** `const { amount } = props` keeps the getter. `const amount = props.amount()` reads it once. The same holds for objects: `{ count }` in an object literal stores the current value, and the compiler warns about it. `const { user } = useContext(Ctx)`, `useMemo` and `createMemo` with a pattern fail the build, because these calls return a getter: write `const ctx = useContext(Ctx)` and read `ctx().user`.
 
 **Hooks have no rules of hooks.** Since components run once, hooks can be called in conditions, loops and `For` rows. The order does not matter.
 
