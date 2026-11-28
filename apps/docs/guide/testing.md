@@ -3,7 +3,7 @@
 `@surgijs/testing` mounts components in happy-dom, runs the effects an interaction causes and supplies the browser APIs that happy-dom lacks. It targets Vitest.
 
 ```bash
-npm i -D @surgijs/testing
+npm i -D @surgijs/testing happy-dom
 ```
 
 ```ts

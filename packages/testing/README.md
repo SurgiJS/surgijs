@@ -3,7 +3,7 @@
 Test helpers for [SurgiJS](https://github.com/SurgiJS/surgijs) components in Vitest with happy-dom: `render`, `flush`, `fireEvent` and stubs for browser APIs that happy-dom lacks.
 
 ```bash
-npm i -D @surgijs/testing
+npm i -D @surgijs/testing happy-dom
 ```
 
 ```ts
