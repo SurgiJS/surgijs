@@ -16,6 +16,12 @@ describe('unwrapGetterReads', () => {
     );
   });
 
+  it.each(['useState', 'useReducer', 'createSignal'])('rejects destructuring the getter returned by %s', (fn) => {
+    expect(() => unwrapGetterReads(`const x = 1;\nconst [{ count }, set] = ${fn}(init);`, 'a.tsx')).toThrow(/a\.tsx:2: .*cannot destructure/);
+    expect(() => unwrap(`const [[a], set] = ${fn}(init);`)).toThrow(/cannot destructure/);
+    expect(() => unwrap(`const [{ a } = {}, set] = ${fn}(init);`)).toThrow(/cannot destructure/);
+  });
+
   it('keeps explicit calls and declarations', () => {
     expect(unwrap('const [a] = createSignal(1); a(); const o = { a: 1 }; o.a;')).toBe(
       'const [a] = createSignal(1); a(); const o = { a: 1 }; o.a;',

@@ -17,19 +17,21 @@ export const SOURCE_CONDITION = '@surgijs/source';
  * `tools/check-min-core.mjs` sets SURGI_CORE_DIR to an unpacked npm release of `@surgijs/core`.
  * Its entry points then replace the workspace sources, so tests run against that release. The
  * published `exports` still list the source condition, which `files` leaves out, hence aliases
- * instead of a resolve condition.
+ * instead of a resolve condition. An entry point that release lacks resolves to a missing file
+ * instead of the workspace source, so a package that needs a newer core fails its test.
  */
 function publishedCoreAliases(dir: string | undefined) {
   if (!dir) return [];
   const { exports } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
     exports: Record<string, { import?: string } | string>;
   };
-  return Object.entries(exports).flatMap(([key, target]) => {
+  const published = Object.entries(exports).flatMap(([key, target]) => {
     const file = typeof target === 'object' ? target.import : undefined;
     if (!file) return [];
     const name = ('@surgijs/core' + key.slice(1)).replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
     return [{ find: new RegExp(`^${name}$`), replacement: join(dir, file) }];
   });
+  return [...published, { find: /^@surgijs\/core(\/.*)?$/, replacement: join(dir, 'missing-entry-point$1') }];
 }
 
 export const workspaceSources = {

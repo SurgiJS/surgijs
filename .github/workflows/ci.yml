@@ -36,13 +36,13 @@ jobs:
           grep -q 'shadowrootmode="open"' apps/next/.next/server/app/index.html
 
   min-core:
-    # The peer range of @surgijs/ui and @surgijs/store admits releases of @surgijs/core older than the
+    # The peer range of @surgijs/ui, @surgijs/store and @surgijs/astro admits releases of @surgijs/core older than the
     # workspace one. Build and test each against the lowest published release the range allows.
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        package: [ui, store]
+        package: [ui, store, astro]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

@@ -1,6 +1,6 @@
 # SurgiJS
 
-Compiled Web Components on JSX/TSX. The compiler hoists static HTML into templates and turns every dynamic expression into a direct binding, so a state change performs one DOM write per affected binding. The runtime has zero dependencies: about 5.9 KB gzip for everything, about 3.6 KB for a compiled counter app.
+Compiled Web Components on JSX/TSX. The compiler hoists static HTML into templates and turns every dynamic expression into a direct binding, so a state change performs one DOM write per affected binding. The runtime has zero dependencies: about 6.9 KB gzip for everything, about 4.3 KB for a compiled counter app.
 
 - Signals with microtask batching, memos, effects, ownership and context.
 - `defineComponent` creates standard custom elements: typed attributes, property reflection, shadow or light DOM, form association.
@@ -68,15 +68,15 @@ Changing every label, ms, headless Chrome 157 ([method and full results](https:/
 
 | Library | 1 000 rows | 10 000 rows |
 | --- | ---: | ---: |
-| Native | 0.34 | 3.48 |
-| **SurgiJS** | **0.44** | **4.25** |
-| lit-html 3.3 | 0.53 | 4.90 |
-| FAST Element 3.1 | 0.58 | 6.83 |
-| Inferno 10 | 0.75 | 7.76 |
-| Solid 1.9 | 0.77 | 7.45 |
-| React 19 | 1.23 | 11.19 |
-| Svelte 5 | 1.36 | 8.83 |
-| Vue 3 | 1.71 | 18.52 |
+| Native | 0.37 | 3.98 |
+| **SurgiJS** | **0.49** | **4.39** |
+| lit-html 3.3 | 0.61 | 5.51 |
+| FAST Element 3.1 | 0.71 | 6.91 |
+| Inferno 10 | 0.88 | 8.24 |
+| Solid 1.9 | 0.90 | 8.69 |
+| Svelte 5 | 1.48 | 10.96 |
+| React 19 | 1.57 | 12.51 |
+| Vue 3 | 2.06 | 22.68 |
 
 Run it locally with `pnpm bench` (`pnpm bench surgijs solid --rows 10000` for a subset).
 

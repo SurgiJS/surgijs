@@ -87,7 +87,7 @@ import { fromStore } from '@surgijs/store/vue'; // Ref; also '@surgijs/store/sve
 const city = fromStore(store, (s) => s.city);
 ```
 
-`fromStatus(store, key)` returns the remote's status in the same shape. Each entry ends its subscription with the framework's owner (component scope, Svelte unsubscribe, Angular `DestroyRef`). Vue and Angular are optional peer dependencies; the Svelte entry imports nothing.
+`fromStatus(store, key)` returns the remote's status in the same shape. Each entry ends its subscription with the framework's owner (component scope, Svelte unsubscribe, Angular `DestroyRef`). Vue throws outside an effect scope unless `{ scope }` is passed as the third argument. Vue and Angular (19 or newer) are optional peer dependencies; the Svelte entry imports nothing.
 
 ## Benchmarks
 

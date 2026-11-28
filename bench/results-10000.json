@@ -1,20 +1,20 @@
 {
   "browser": "Chrome/157.0.8103.50",
   "rows": 10000,
-  "date": "2026-11-27T21:13:35.973Z",
+  "date": "2026-11-28T18:33:19.082Z",
   "libs": {
     "native": {
       "name": "Native",
       "version": "",
       "gzip": 399,
       "time": {
-        "init": 12.08,
-        "init+layout": 110.92,
-        "redrawOne": 0.02,
-        "redrawAll": 3.48,
-        "redrawAll+layout": 56.44,
-        "toggleOne": 0.02,
-        "toggleAll": 2.86
+        "init": 12.9,
+        "init+layout": 131.04,
+        "redrawOne": 0.03,
+        "redrawAll": 3.98,
+        "redrawAll+layout": 62.61,
+        "toggleOne": 0.03,
+        "toggleAll": 3.2
       },
       "memory": {
         "retained": 920020,
@@ -23,19 +23,19 @@
     },
     "surgijs": {
       "name": "SurgiJS",
-      "version": "0.3.0",
-      "gzip": 3170,
+      "version": "0.7.0",
+      "gzip": 3324,
       "time": {
-        "init": 14.94,
-        "init+layout": 112.85,
-        "redrawOne": 0.07,
-        "redrawAll": 4.25,
-        "redrawAll+layout": 57.09,
-        "toggleOne": 0.06,
-        "toggleAll": 2.67
+        "init": 15.69,
+        "init+layout": 125.95,
+        "redrawOne": 0.1,
+        "redrawAll": 4.39,
+        "redrawAll+layout": 59.84,
+        "toggleOne": 0.09,
+        "toggleAll": 2.8
       },
       "memory": {
-        "retained": 2030128,
+        "retained": 2031080,
         "redrawAll": 641352
       }
     },
@@ -44,17 +44,17 @@
       "version": "1.9.19",
       "gzip": 5523,
       "time": {
-        "init": 15.33,
-        "init+layout": 115.09,
-        "redrawOne": 0.04,
-        "redrawAll": 7.45,
-        "redrawAll+layout": 58.05,
-        "toggleOne": 0.04,
-        "toggleAll": 4.61
+        "init": 15.08,
+        "init+layout": 124.71,
+        "redrawOne": 0.06,
+        "redrawAll": 8.69,
+        "redrawAll+layout": 66.27,
+        "toggleOne": 0.05,
+        "toggleAll": 5.68
       },
       "memory": {
         "retained": 7122276,
-        "redrawAll": 2327108
+        "redrawAll": 2325084
       }
     },
     "inferno": {
@@ -62,16 +62,16 @@
       "version": "10.0.0",
       "gzip": 9605,
       "time": {
-        "init": 16.71,
-        "init+layout": 114.28,
-        "redrawOne": 0.69,
-        "redrawAll": 7.76,
-        "redrawAll+layout": 60.82,
-        "toggleOne": 0.69,
-        "toggleAll": 5.21
+        "init": 17.49,
+        "init+layout": 124.57,
+        "redrawOne": 0.76,
+        "redrawAll": 8.24,
+        "redrawAll+layout": 64.48,
+        "toggleOne": 0.71,
+        "toggleAll": 5.46
       },
       "memory": {
-        "retained": 4064540,
+        "retained": 4064568,
         "redrawAll": 6665012
       }
     },
@@ -80,16 +80,16 @@
       "version": "3.3.3",
       "gzip": 4178,
       "time": {
-        "init": 33.37,
-        "init+layout": 130,
-        "redrawOne": 0.88,
-        "redrawAll": 4.9,
-        "redrawAll+layout": 58.16,
-        "toggleOne": 0.89,
-        "toggleAll": 3.27
+        "init": 33.8,
+        "init+layout": 141.44,
+        "redrawOne": 0.9,
+        "redrawAll": 5.51,
+        "redrawAll+layout": 61.36,
+        "toggleOne": 0.98,
+        "toggleAll": 3.32
       },
       "memory": {
-        "retained": 4840984,
+        "retained": 4840956,
         "redrawAll": 1480356
       }
     },
@@ -98,13 +98,13 @@
       "version": "3.1.4",
       "gzip": 18895,
       "time": {
-        "init": 42.6,
-        "init+layout": 153.98,
-        "redrawOne": 0.05,
-        "redrawAll": 6.83,
-        "redrawAll+layout": 61.65,
-        "toggleOne": 0.05,
-        "toggleAll": 4.77
+        "init": 46.57,
+        "init+layout": 162.54,
+        "redrawOne": 0.06,
+        "redrawAll": 6.91,
+        "redrawAll+layout": 67.84,
+        "toggleOne": 0.06,
+        "toggleAll": 6.03
       },
       "memory": {
         "retained": 520468,
@@ -116,17 +116,17 @@
       "version": "5.57.3",
       "gzip": 19797,
       "time": {
-        "init": 26.58,
-        "init+layout": 129.06,
-        "redrawOne": 0.5,
-        "redrawAll": 8.83,
-        "redrawAll+layout": 61.78,
-        "toggleOne": 0.5,
-        "toggleAll": 7.44
+        "init": 28.48,
+        "init+layout": 141.71,
+        "redrawOne": 0.74,
+        "redrawAll": 10.96,
+        "redrawAll+layout": 71.2,
+        "toggleOne": 0.78,
+        "toggleAll": 8.99
       },
       "memory": {
-        "retained": 11190540,
-        "redrawAll": 3072576
+        "retained": 9947420,
+        "redrawAll": 3079572
       }
     },
     "vue": {
@@ -134,17 +134,17 @@
       "version": "3.5.45",
       "gzip": 23066,
       "time": {
-        "init": 21.12,
-        "init+layout": 119.79,
-        "redrawOne": 4.02,
-        "redrawAll": 18.52,
-        "redrawAll+layout": 73.69,
-        "toggleOne": 4.05,
-        "toggleAll": 14.91
+        "init": 21.67,
+        "init+layout": 142.35,
+        "redrawOne": 5.19,
+        "redrawAll": 22.68,
+        "redrawAll+layout": 87.13,
+        "toggleOne": 5.67,
+        "toggleAll": 16.14
       },
       "memory": {
-        "retained": 2383932,
-        "redrawAll": 7889312
+        "retained": 2379796,
+        "redrawAll": 7892640
       }
     },
     "react": {
@@ -152,17 +152,17 @@
       "version": "19.3.1",
       "gzip": 69045,
       "time": {
-        "init": 205.64,
-        "init+layout": 303.31,
-        "redrawOne": 2.11,
-        "redrawAll": 11.19,
-        "redrawAll+layout": 63.42,
-        "toggleOne": 1.88,
-        "toggleAll": 9.1
+        "init": 210.64,
+        "init+layout": 324.88,
+        "redrawOne": 2.52,
+        "redrawAll": 12.51,
+        "redrawAll+layout": 70.27,
+        "toggleOne": 2.4,
+        "toggleAll": 9.8
       },
       "memory": {
-        "retained": 7254224,
-        "redrawAll": 9945802
+        "retained": 7251816,
+        "redrawAll": 9927474
       }
     }
   }

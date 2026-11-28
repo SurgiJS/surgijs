@@ -194,6 +194,13 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx'): UnwrapR
           if (target?.type === 'Identifier') {
             scope.vars.set(target.name, Kind.Getter);
             if (isTextualInit(init)) textual.add(target.name);
+          } else if (target) {
+            // A pattern would destructure the getter function itself and bind `undefined`.
+            const line = code.slice(0, target.start).split('\n').length;
+            throw new SyntaxError(
+              `${filename}:${line}: \`${fn}\` returns a getter as its first element, so \`${code.slice(target.start, target.end)}\` cannot destructure it. ` +
+                `Bind the getter to a name and read the fields from it, for example \`const [state, ...] = ${fn}(...)\` and \`state().field\`.`,
+            );
           }
         }
       } else if (decl.id.type === 'Identifier') scope.vars.set(decl.id.name, Kind.Getter);

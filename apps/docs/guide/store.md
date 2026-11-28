@@ -123,7 +123,7 @@ const city = fromStore(store, (s) => s.city);
 ```
 
 ```ts
-// Angular 16+: Signal<T>, ends with the injection context's DestroyRef
+// Angular 19+: Signal<T>, ends with the injection context's DestroyRef
 import { fromStore, fromStatus } from '@surgijs/store/angular';
 
 @Component({ template: `{{ city()?.name }}` })
@@ -133,7 +133,11 @@ class Weather {
 }
 ```
 
-Angular accepts `{ destroyRef }` as the third argument when there is no injection context, for example in a function that runs outside a component or service. Pass `{ equals }` to change the comparison. `equals` defaults to deep equality, as in `subscribe`.
+Angular accepts `{ destroyRef }` as the third argument when there is no injection context, for example in a function that runs outside a component or service. Angular 19 or newer is required: the adapter writes its signal from a store subscription, which earlier versions reject with NG0600 when the store changes inside an `effect`.
+
+Vue throws outside an effect scope, because nothing would end the subscription. Pass `{ scope }` as the third argument to bind it to a scope created elsewhere, for example `fromStore(store, selector, { scope: effectScope(true) })`.
+
+Pass `{ equals }` to change the comparison in Vue and Angular. `equals` defaults to deep equality, as in `subscribe`.
 
 ## Complex stores (important)
 
