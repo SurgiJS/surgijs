@@ -83,6 +83,16 @@ The wrapper is `display: contents`, so it does not change the layout.
 | `client:load`, `client:idle`, `client:visible`, `client:media` | Server markup, then the element adopts it when the directive fires. |
 | `client:only="@surgijs/astro"` | No server markup. The island creates the element in the browser. |
 
+## Trusted Types
+
+With `client:only`, the island parses the slot HTML that Astro rendered on the server. Under `require-trusted-types-for 'script'` that markup goes through a policy named `surgijs-astro`, next to the runtime's [`surgijs`](/guide/jsx#trusted-types) policy:
+
+```http
+Content-Security-Policy: require-trusted-types-for 'script'; trusted-types surgijs surgijs-astro
+```
+
+The policy is private to the client module. Other directives hydrate server markup and create no policy.
+
 ## Limits
 
 - A component with `{ shadow: false }` renders its host without content on the server and fills it in the browser. Only shadow DOM components have server markup.

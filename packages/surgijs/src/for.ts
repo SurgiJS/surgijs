@@ -19,7 +19,8 @@ interface Row extends OwnerNode {
   i: Setter<number> | undefined;
 }
 
-const identity = /* @__PURE__ */ new WeakSet<object>();
+/** Whether the warning about keying by identity was printed: it describes a pattern, so it prints once per page. */
+let warnedIdentity = false;
 
 /**
  * Keyed list. Each key renders once; rows move with few DOM operations and dispose
@@ -62,10 +63,10 @@ export function For<T>(props: ForProps<T>): JSX.Element {
     const next = new Map<unknown, Row>();
     const out: JSX.Element[] = new Array(items.length);
     const owner = getOwner();
-    if (process.env.NODE_ENV !== 'production' && !by && !identity.has(props)) {
+    if (process.env.NODE_ENV !== 'production' && !by && !warnedIdentity) {
       const first = items[0];
       if (first && (typeof first === 'object' || typeof first === 'function')) {
-        identity.add(props);
+        warnedIdentity = true;
         warn(
           '<For> keys rows by object identity, so replacing an item with a copy re-creates its row and loses its state. ' +
             'Pass `by`, for example by={(item) => item.id}, or by={(item) => item} when identity is intended.',

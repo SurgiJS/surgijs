@@ -1,6 +1,6 @@
 import { devRender, devUnmount } from './dev';
 import { delegateRoot, insert, undelegateRoot } from './dom';
-import { createRoot, createSignal, deferMount, getOwner, isDeliberate, swapUntracked, type Accessor, type OwnerNode, type Setter } from './reactivity';
+import { allowWrites, createRoot, createSignal, deferMount, getOwner, isDeliberate, swapUntracked, type Accessor, type OwnerNode, type Setter } from './reactivity';
 import type { JSX } from './jsx-runtime';
 import { warn } from './warn';
 
@@ -259,7 +259,12 @@ export function defineComponent<P extends object = {}, X extends EventDecls = {}
       self.__s = {};
       self.__p = {};
       for (const k of keys) self.__p[k] = (self.__s[k] = createSignal<unknown>())[0];
-      if (process.env.NODE_ENV !== 'production') for (const k of keys) self.__p[k] = guardProp(self, tag, k);
+      if (process.env.NODE_ENV !== 'production') {
+        for (const k of keys) {
+          self.__p[k] = guardProp(self, tag, k);
+          allowWrites(self.__s[k]![1]);
+        }
+      }
       if (light) self.__p.children = () => self.__c;
       if (form) {
         self.__i = this.attachInternals();

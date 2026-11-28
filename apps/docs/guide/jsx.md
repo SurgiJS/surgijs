@@ -23,6 +23,16 @@ const Row = (props) => (() => {
 })();
 ```
 
+## Trusted Types
+
+The runtime parses each template once through `innerHTML`. Under a Content Security Policy with `require-trusted-types-for 'script'`, that markup goes through a Trusted Types policy named `surgijs`, so list the name in the `trusted-types` directive:
+
+```http
+Content-Security-Policy: require-trusted-types-for 'script'; trusted-types surgijs
+```
+
+Each copy of the runtime creates its own policy and keeps it private to its module, so no other script on the page can use it. A page that loads more than one copy (two bundles, a micro-frontend) needs `trusted-types surgijs 'allow-duplicates'`. When the directive leaves `surgijs` out, the policy is refused and template parsing fails under enforcement. [`@surgijs/astro`](/guide/astro#trusted-types) uses a second policy for slot markup.
+
 ## Expressions
 
 - An expression without calls is static and runs once.

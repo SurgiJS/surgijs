@@ -16,20 +16,24 @@ export function setHydrating(on: boolean): boolean {
   return prev;
 }
 
-const POLICY = Symbol.for('surgijs.trustedTypes');
+/**
+ * The policy passes any string through, so it lives only in this module: a reference reachable
+ * from the page, such as a global, would let any script create TrustedHTML.
+ */
 let policy: { createHTML(h: string): string } | null | undefined;
 
 /**
- * Parses compiler-emitted template markup. Under `require-trusted-types-for 'script'` the
- * markup goes through a `surgijs` Trusted Types policy; add it to the `trusted-types` list.
- * Runtime copies in one document share that policy, since a second `createPolicy('surgijs')`
- * would be rejected. Without Trusted Types, or when the CSP refuses the policy, it is assigned as a plain string.
+ * Parses compiler-emitted template markup. Under `require-trusted-types-for 'script'` the markup
+ * goes through a `surgijs` Trusted Types policy: list `surgijs` in the `trusted-types` directive,
+ * with `'allow-duplicates'` when a page loads more than one copy of the runtime, since each copy
+ * creates its own policy. Without the Trusted Types API, or when `createPolicy` throws because the
+ * directive leaves the name out, the markup is assigned as a plain string. That assignment works only
+ * when Trusted Types are not enforced; under enforcement the browser rejects it.
  */
 export function parseTemplate(html: string, flags: number): Node {
   if (policy === undefined) {
     try {
-      const g = globalThis as any;
-      policy = g[POLICY] ??= g.trustedTypes?.createPolicy('surgijs', { createHTML: (h: string) => h }) ?? null;
+      policy = (globalThis as any).trustedTypes?.createPolicy('surgijs', { createHTML: (h: string) => h }) ?? null;
     } catch {
       policy = null;
     }
