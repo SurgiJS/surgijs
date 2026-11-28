@@ -19,7 +19,7 @@ export default defineConfig({ integrations: [surgijs()] });
 { "compilerOptions": { "jsx": "react-jsx", "jsxImportSource": "@surgijs/core" } }
 ```
 
-Astro 5 and later are supported.
+Astro 5 and later are supported; CI runs the example in a browser on Astro 5, 6 and 7.
 
 ## Components
 
@@ -100,7 +100,7 @@ Until then the page shows the children as plain content.
 
 ## Packages compiled for the DOM
 
-A package that ships built output, such as `@surgijs/ui`, carries views compiled for the DOM, which read `document` while they render. The integration renders such a component as its host alone, with attributes and slot content, and logs one warning per tag. The page renders, and the element renders itself in the browser. For server markup of a `@surgijs/ui` component, call its server function and insert the string:
+A package that ships built output, such as `@surgijs/ui`, carries views compiled for the DOM, which read `document` while they render. The integration renders such a component as its host alone, with attributes and slot content, and logs one warning per tag. Only a view that fails in the runtime's template parsing without `document` counts as compiled for the DOM; a component that reads `window` or `document` in its own code fails the render, so the error reaches you. The page renders, and the element renders itself in the browser. For server markup of a `@surgijs/ui` component, call its server function and insert the string:
 
 ```astro
 ---

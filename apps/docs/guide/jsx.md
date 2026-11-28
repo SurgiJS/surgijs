@@ -31,7 +31,7 @@ The runtime parses each template once through `innerHTML`. Under a Content Secur
 Content-Security-Policy: require-trusted-types-for 'script'; trusted-types surgijs
 ```
 
-Each copy of the runtime creates its own policy and keeps it private to its module, so no other script on the page can use it. A page that loads more than one copy (two bundles, a micro-frontend) needs `trusted-types surgijs 'allow-duplicates'`. When the directive leaves `surgijs` out, the policy is refused and template parsing fails under enforcement. [`@surgijs/astro`](/guide/astro#trusted-types) uses a second policy for slot markup.
+Each copy of the runtime creates its own policy and keeps it private to its module, so no other script on the page can use it. A page that loads more than one copy (two bundles, a micro-frontend) needs `trusted-types surgijs 'allow-duplicates'`. When the directive leaves `surgijs` out, or a second copy creates the policy without `'allow-duplicates'`, the browser refuses it and template parsing fails under enforcement; in development the runtime logs a warning that names the directive. [`@surgijs/astro`](/guide/astro#trusted-types) uses a second policy for slot markup.
 
 ## Expressions
 
