@@ -6,6 +6,7 @@ export default defineConfig({
     server: 'src/server.ts',
     client: 'src/client.ts',
     hydrate: 'src/hydrate.ts',
+    transitions: 'src/transitions.ts',
   },
   format: ['esm'],
   target: 'es2022',

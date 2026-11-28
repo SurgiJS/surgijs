@@ -22,6 +22,6 @@ import { MyCounter } from '../components/counter.tsx';
 <MyCounter client:load title="Clicks" />
 ```
 
-`MyCounter` is the `defineComponent` export of a `.tsx` file. Entry points: `@surgijs/astro` (the integration), `@surgijs/astro/server` and `@surgijs/astro/client` (the renderer Astro loads), `@surgijs/astro/hydrate` (turns hydration on).
+`MyCounter` is the `defineComponent` export of a `.tsx` file. Entry points: `@surgijs/astro` (the integration), `@surgijs/astro/server` and `@surgijs/astro/client` (the renderer Astro loads), `@surgijs/astro/hydrate` (turns hydration on) and `@surgijs/astro/transitions` (expands declarative shadow roots after `<ClientRouter />` navigation).
 
 Documentation: https://surgijs.github.io/surgijs/guide/astro

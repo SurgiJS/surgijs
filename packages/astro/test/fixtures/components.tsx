@@ -33,3 +33,14 @@ const Slow = (async () => {
 export const Late = defineComponent('x-late', () => <Slow />);
 
 export const Light = defineComponent('x-light', (props: ReactiveProps<{}>) => <div>{props.children}</div>, {}, { shadow: false });
+
+export const Sized = defineComponent<{ stepSize?: number; isOpen?: boolean }>(
+  'x-sized',
+  (props: ReactiveProps<{ stepSize?: number; isOpen?: boolean }>) => (
+    <p>
+      <i>{props.stepSize}</i>
+      <b>{String(props.isOpen())}</b>
+    </p>
+  ),
+  { stepSize: Number, isOpen: Boolean },
+);

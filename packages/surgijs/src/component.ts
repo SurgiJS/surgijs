@@ -298,7 +298,8 @@ export function defineComponent<P extends object = {}, X extends EventDecls = {}
         root.querySelectorAll('style[data-s]').forEach((el) => el.remove());
         if (adopt) (root as ShadowRoot).adoptedStyleSheets = sheets ||= css.map(makeSheet);
       }
-      const end = hydrateRoot ? hydrateRoot(root) : null;
+      // A light DOM host holds the children it was given, which `props.children` returns; there is no server root to adopt.
+      const end = !light && hydrateRoot?.(root);
       if (!end) {
         if (light && !self.__c) self.__c = Array.from(this.childNodes);
         root.replaceChildren();

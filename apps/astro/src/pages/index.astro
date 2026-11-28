@@ -1,4 +1,7 @@
 ---
+import { ClientRouter } from 'astro:transitions';
+import { SButton } from '@surgijs/ui';
+import { MyBadge } from '../components/badge.tsx';
 import { MyCounter } from '../components/counter.tsx';
 ---
 
@@ -6,12 +9,14 @@ import { MyCounter } from '../components/counter.tsx';
   <head>
     <meta charset="utf-8" />
     <title>SurgiJS on Astro</title>
+    <ClientRouter />
   </head>
   <body>
     <h1>SurgiJS on Astro</h1>
+    <a href="/about">About (view transition)</a>
 
     <h2>client:load</h2>
-    <MyCounter client:load title="Loaded" step={2}>
+    <MyCounter client:load title="Loaded" step={2} max-count="10">
       <em>Slotted text</em>
       <small slot="footer">Footer slot</small>
     </MyCounter>
@@ -25,5 +30,11 @@ import { MyCounter } from '../components/counter.tsx';
 
     <h2>client:only</h2>
     <MyCounter client:only="@surgijs/astro" title="Client only" />
+
+    <h2>Light DOM</h2>
+    <MyBadge client:load>Children stay</MyBadge>
+
+    <h2>Package built for the DOM</h2>
+    <SButton client:load>Save</SButton>
   </body>
 </html>

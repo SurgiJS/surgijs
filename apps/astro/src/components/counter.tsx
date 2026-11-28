@@ -3,6 +3,7 @@ import { defineComponent, useState, type ReactiveProps } from '@surgijs/core';
 export interface CounterProps {
   title?: string;
   step?: number;
+  maxCount?: number;
 }
 
 const styles = `
@@ -13,13 +14,14 @@ const styles = `
 
 const Counter = (props: ReactiveProps<CounterProps>) => {
   const [count, setCount] = useState(0);
-  const { title, step } = props;
+  const { title, step, maxCount } = props;
   return (
     <div class="card">
       <h3>{title ?? 'Counter'}</h3>
       <p>
         Value: <output>{count}</output>
       </p>
+      <p>Limit: {maxCount}</p>
       <button onClick={() => setCount((c) => c + (step() ?? 1))}>Add</button>
       <slot></slot>
       <footer>
@@ -29,4 +31,4 @@ const Counter = (props: ReactiveProps<CounterProps>) => {
   );
 };
 
-export const MyCounter = defineComponent('my-counter', Counter, { title: String, step: Number }, { styles });
+export const MyCounter = defineComponent('my-counter', Counter, { title: String, step: Number, maxCount: Number }, { styles });
