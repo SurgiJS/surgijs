@@ -132,6 +132,16 @@ export default defineConfig({
 
 `include` takes a `RegExp` or a function. Both receive the file path without its query string. Set the JSX runtime per file as well: SurgiJS files use `jsxImportSource: "@surgijs/core"` from `tsconfig.json`, and a React file starts with `/** @jsxImportSource react */`.
 
+## Trusted Types
+
+With `client:only`, the island parses the slot HTML that Astro rendered on the server. Under `require-trusted-types-for 'script'` that markup goes through a policy named `surgijs-astro`, next to the runtime's [`surgijs`](/guide/jsx#trusted-types) policy:
+
+```http
+Content-Security-Policy: require-trusted-types-for 'script'; trusted-types surgijs surgijs-astro
+```
+
+The policy is private to the client module. Other directives hydrate server markup and create no policy.
+
 ## Limits
 
 - A closed shadow root renders as an open declarative shadow root on the server. After upgrade the element uses the same root.

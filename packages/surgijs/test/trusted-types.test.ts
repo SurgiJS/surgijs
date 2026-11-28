@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  delete (globalThis as any)[Symbol.for('surgijs.trustedTypes')];
   vi.resetModules();
 });
 
@@ -31,7 +30,7 @@ describe('Trusted Types', () => {
     expect(createHTML).toHaveBeenCalledWith('<svg><circle/></svg>');
   });
 
-  it('falls back to plain strings when the CSP refuses the policy', async () => {
+  it('assigns plain strings when createPolicy throws', async () => {
     vi.stubGlobal('trustedTypes', {
       createPolicy: () => {
         throw new TypeError('Policy "surgijs" disallowed');
@@ -41,14 +40,20 @@ describe('Trusted Types', () => {
     expect((parseTemplate('<i>x</i>', 0) as Element).outerHTML).toBe('<i>x</i>');
   });
 
-  it('shares one policy between runtime copies', async () => {
-    const createHTML = vi.fn((h: string) => h);
-    const createPolicy = vi.fn((_name: string) => ({ createHTML }));
+  it('keeps the policy off the global object', async () => {
+    const policy = { createHTML: (h: string) => h };
+    vi.stubGlobal('trustedTypes', { createPolicy: () => policy });
+    (await load()).parseTemplate('<p/>', 0);
+    const exposed = Reflect.ownKeys(globalThis).filter((k) => Object.getOwnPropertyDescriptor(globalThis, k)?.value === policy);
+    expect(exposed).toEqual([]);
+  });
+
+  it('creates one policy per runtime copy', async () => {
+    const createPolicy = vi.fn((_name: string) => ({ createHTML: (h: string) => h }));
     vi.stubGlobal('trustedTypes', { createPolicy });
     (await load()).parseTemplate('<p/>', 0);
     vi.resetModules();
     (await load()).parseTemplate('<p/>', 0);
-    expect(createPolicy).toHaveBeenCalledTimes(1);
-    expect(createHTML).toHaveBeenCalledTimes(2);
+    expect(createPolicy.mock.calls.map((c) => c[0])).toEqual(['surgijs', 'surgijs']);
   });
 });

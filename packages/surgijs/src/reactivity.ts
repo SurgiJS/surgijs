@@ -122,7 +122,11 @@ function mark(o: Observer): void {
   }
 }
 
-/** Runs the cleanups of `o` and disposes what it owns. */
+/**
+ * Runs the cleanups of `o` and disposes what it owns. Cleanups run untracked: `Show`, `Switch`
+ * and `For` dispose inside their memo, and that memo must neither subscribe to reads in a cleanup
+ * nor count its writes as writes while computing.
+ */
 export function cleanup(o: OwnerNode): void {
   let b = o.b;
   if (b) {
@@ -132,11 +136,13 @@ export function cleanup(o: OwnerNode): void {
   const list = o.c;
   if (!list) return;
   o.c = null;
-  for (let i = list.length; i--; ) {
-    const x = list[i]!;
-    if (typeof x === 'function') x();
-    else x.d();
-  }
+  untrack(() => {
+    for (let i = list.length; i--; ) {
+      const x = list[i]!;
+      if (typeof x === 'function') x();
+      else x.d();
+    }
+  });
 }
 
 function own(x: Observer): void {
@@ -390,6 +396,14 @@ export function createSignal<T>(value?: T): Signal<T | undefined> {
 }
 
 const misused = /* @__PURE__ */ new WeakSet<object>();
+
+/**
+ * Exempts a setter from the check below. Component props are element API: JSX that creates a custom
+ * element inside `createMemo` sets them there, and that is not a signal write inside a memo.
+ */
+export function allowWrites(set: object): void {
+  misused.add(set);
+}
 
 /** Warns once per signal about a write while a memo or a binding computes its value. */
 function checkWrite(set: object): void {

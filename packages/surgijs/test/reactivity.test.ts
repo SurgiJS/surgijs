@@ -130,6 +130,23 @@ describe('computations', () => {
     expect(log).toEqual(['cleanup', 'cleanup']);
   });
 
+  it('runs cleanups untracked, so a computation that disposes does not subscribe to their reads', () => {
+    const [read, setRead] = createSignal(0);
+    let runs = 0;
+    createRoot(() =>
+      createRenderEffect(() => {
+        runs++;
+        createRoot((d) => {
+          onCleanup(() => read());
+          return d;
+        })();
+      }),
+    );
+    setRead(1);
+    flush();
+    expect(runs).toBe(1);
+  });
+
   it('untrack and batch', () => {
     const [a, setA] = createSignal(1);
     const [b, setB] = createSignal(1);
