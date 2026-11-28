@@ -86,7 +86,7 @@ The wrapper is `display: contents`, so it does not change the layout.
 
 ## Page transitions
 
-`<ClientRouter />` parses the next page with `DOMParser`, which leaves `<template shadowrootmode>` as an inert element instead of a shadow root. The integration adds a small script to every page that expands the declarative shadow roots of the incoming document on `astro:before-swap`. Each element then upgrades with its shadow root in place and hydrates it, and nothing in your pages changes.
+`<ClientRouter />` parses the next page with `DOMParser`, which leaves `<template shadowrootmode>` as an inert element instead of a shadow root. The integration adds a small script to every page that expands the declarative shadow roots of the incoming document on `astro:before-swap`. It parses each host again with `setHTMLUnsafe`, so the roots are the ones the page parser makes and an element that calls `attachShadow` in its constructor keeps working. Browsers without `setHTMLUnsafe` get an imperative root instead. Each element then upgrades with its shadow root in place and hydrates it, and nothing in your pages changes.
 
 ## Light DOM components
 

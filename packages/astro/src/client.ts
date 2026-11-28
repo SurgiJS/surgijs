@@ -15,8 +15,27 @@ const camel = (s: string): string => s.replace(/-([a-z])/g, (_, c: string) => c.
 /** The props an island received last, so a later call applies only what changed. */
 const received = new WeakMap<HTMLElement, Record<string, unknown>>();
 
-const same = (a: unknown, b: unknown): boolean =>
-  Object.is(a, b) || (typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b));
+/** Deep equality for revived props: primitives, plain objects, arrays, `Map`, `Set`, `Date`, `RegExp`, `URL` and typed arrays. */
+function same(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b || a.constructor !== b.constructor) return false;
+  if (a instanceof Map || a instanceof Set) return same([...a], [...(b as typeof a)]);
+  if (a instanceof Date) return +a === +(b as Date);
+  if (a instanceof RegExp || a instanceof URL) return String(a) === String(b);
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = Object.keys(x);
+  return keys.length === Object.keys(y).length && keys.every((k) => Object.hasOwn(y, k) && same(x[k], y[k]));
+}
+
+/** An attribute value for a prop that has no property: JSON for objects, which a `BigInt` inside would make throw. */
+function serialize(value: object): string {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
 
 /**
  * Sets a prop the way the element reads it: through its property when it has one, otherwise as an
@@ -28,7 +47,7 @@ function assign(host: Host, name: string, value: unknown): void {
   const observed = (host.constructor as { observedAttributes?: string[] }).observedAttributes;
   if (prop in host && (value !== undefined || observed?.includes(kebab(name)))) host[prop] = value;
   else if (value == null || value === false) host.removeAttribute(kebab(name));
-  else host.setAttribute(kebab(name), value === true ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value));
+  else host.setAttribute(kebab(name), value === true ? '' : typeof value === 'object' ? serialize(value) : String(value));
 }
 
 /**
@@ -41,12 +60,13 @@ export default (island: HTMLElement): Hydrate =>
   async (Component, props, slots) => {
     const rendered = Array.from(island.children).find((c) => c instanceof Component) as Host | undefined;
     const last = received.get(island);
-    received.set(island, props);
 
     if (rendered) {
-      if (!last) return;
-      for (const k in last) if (!(k in props)) assign(rendered, k, undefined);
-      for (const k in props) if (!(k in last) || !same(last[k], props[k])) assign(rendered, k, props[k]);
+      if (last) {
+        for (const k in last) if (!(k in props)) assign(rendered, k, undefined);
+        for (const k in props) if (!(k in last) || !same(last[k], props[k])) assign(rendered, k, props[k]);
+      }
+      received.set(island, props);
       return;
     }
 
@@ -62,4 +82,5 @@ export default (island: HTMLElement): Hydrate =>
       }
     }
     island.replaceChildren(host);
+    received.set(island, props);
   };

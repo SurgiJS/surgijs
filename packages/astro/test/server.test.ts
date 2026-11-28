@@ -31,7 +31,7 @@ describe('renderToStaticMarkup', () => {
 
   it('reads literal attribute values the way the element does', async () => {
     const { html } = await render(Card, { step: '5', open: '', items: '["a","b"]', title: 'T' });
-    expect(html).toContain('<x-card step="5" open items="[&quot;a&quot;,&quot;b&quot;]" title="T">');
+    expect(html).toContain('<x-card step="5" open="" items="[&quot;a&quot;,&quot;b&quot;]" title="T">');
     expect(html).toContain('<p><i>5</i><b>true</b><u>a,b</u></p>');
     expect((await render(Card, { open: 'false' })).html).toContain('<b>false</b>');
     expect((await render(Card, { items: 'not json' })).html).toContain('<u></u>');
@@ -62,9 +62,15 @@ describe('renderToStaticMarkup', () => {
 
   it('maps kebab-case attributes to the props they set and reads them by type', async () => {
     const { html } = await render(Sized, { 'step-size': '5', 'is-open': 'false', 'data-id': 'x' });
-    expect(html).toContain('<x-sized step-size="5" data-id="x">');
+    expect(html).toContain('<x-sized step-size="5" is-open="false" data-id="x">');
     expect(html).toContain('<p><i>5</i><b>false</b></p>');
     expect((await render(Sized, { stepSize: '7', isOpen: '' })).html).toContain('<p><i>7</i><b>true</b></p>');
+  });
+
+  it('keeps an explicit false as an attribute so the element reads the same value', async () => {
+    expect((await render(Sized, { isOpen: false })).html).toContain('<x-sized is-open="false">');
+    expect((await render(Sized, { isOpen: false })).html).toContain('<b>false</b>');
+    expect((await render(Card, { title: false })).html).toContain('<x-card>');
   });
 
   it('renders the host alone when a precompiled view needs the DOM', async () => {

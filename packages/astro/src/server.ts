@@ -92,21 +92,27 @@ async function renderToStaticMarkup(
   slots: Record<string, string> = {},
 ): Promise<{ html: string }> {
   const { tag, render, schema = {}, options = {} } = meta(Component)!;
-  const props: Props = {};
+  // `attrs` is what the host carries, `values` what the view reads. An explicit `false` stays an attribute,
+  // because the element sees an absent one as `undefined`, which a view may default differently.
+  const attrs: Props = {};
+  const values: Props = {};
   for (const k in rawProps) {
     const v = rawProps[k];
     if (v === undefined || typeof v === 'function' || typeof v === 'symbol') continue;
     const name = propName(schema, k);
-    props[name] = coerce(schema[name], v);
+    const value = coerce(schema[name], v);
+    values[name] = value;
+    attrs[name] = value === false && schema[name] === Boolean ? 'false' : v;
   }
+  const view: View = (_, host) => render(new Proxy({}, { get: (_t, k) => () => values[k as string] }) as never, host);
 
   // A light DOM component has no shadow root to adopt: it keeps its children and renders them on upgrade.
-  if (options.shadow === false) return { html: bareHost(tag, props, slots) };
+  if (options.shadow === false) return { html: bareHost(tag, attrs, slots) };
 
   const shadow = typeof options.shadow === 'object' ? options.shadow : undefined;
   try {
     const html = await collect(
-      renderToStream(tag, render, props, {
+      renderToStream(tag, view, attrs, {
         children: slotMarkup(slots),
         ...(shadow?.delegatesFocus ? { delegatesFocus: true } : {}),
         ...(options.styles ? { styles: options.styles } : {}),
@@ -122,7 +128,7 @@ async function renderToStaticMarkup(
           'Render it from a view compiled for the server, as `renderButton` of @surgijs/ui does, to get server markup.',
       );
     }
-    return { html: bareHost(tag, props, slots) };
+    return { html: bareHost(tag, attrs, slots) };
   }
 }
 

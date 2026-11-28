@@ -44,4 +44,24 @@ describe('expandShadowRoots', () => {
     document.body.replaceWith(doc.body);
     expect(document.querySelector('x-c')!.shadowRoot!.innerHTML).toBe('<b>moved</b>');
   });
+
+  it('parses the host again with setHTMLUnsafe when the browser has it, so no root is attached imperatively', () => {
+    const doc = parse('<body><x-d><template shadowrootmode="open"><b>in</b></template></x-d></body>');
+    const parsed: string[] = [];
+    const proto = Element.prototype as Element & { setHTMLUnsafe?: (html: string) => void };
+    proto.setHTMLUnsafe = function (this: Element, html: string) {
+      parsed.push(html);
+      this.innerHTML = html;
+    };
+    const attach = vi.spyOn(Element.prototype, 'attachShadow');
+    try {
+      expandShadowRoots(doc);
+    } finally {
+      delete proto.setHTMLUnsafe;
+    }
+    expect(parsed).toEqual(['<x-d><template shadowrootmode="open"><b>in</b></template></x-d>']);
+    expect(attach).not.toHaveBeenCalled();
+    expect(doc.body.innerHTML).toBe('<x-d><template shadowrootmode="open"><b>in</b></template></x-d>');
+    attach.mockRestore();
+  });
 });

@@ -2,11 +2,26 @@
  * Turns the declarative shadow roots in `root` into live ones. Astro's `<ClientRouter />` parses the
  * next page with `DOMParser`, and a parser that is not the document's own leaves
  * `<template shadowrootmode>` as an inert child instead of a shadow root.
+ *
+ * `setHTMLUnsafe` creates the roots the way the page parser does, so an element that attaches its
+ * own root in its constructor still can. The host is parsed again on its own, because the context
+ * element of `setHTMLUnsafe` never receives a root and a whole body would turn its scripts inert.
+ * Browsers without it get an imperative root.
  */
 export function expandShadowRoots(root: ParentNode): void {
   for (const template of root.querySelectorAll<HTMLTemplateElement>('template[shadowrootmode]')) {
     const host = template.parentNode;
-    if (!(host instanceof Element) || host.shadowRoot) continue;
+    // A template inside a host that was parsed again is detached by now.
+    if (!(host instanceof Element) || !template.isConnected || host.shadowRoot) continue;
+    if (typeof host.setHTMLUnsafe === 'function') {
+      const holder = host.ownerDocument.createElement('div');
+      holder.setHTMLUnsafe(host.outerHTML);
+      const parsed = holder.firstElementChild;
+      if (parsed) {
+        host.replaceWith(parsed);
+        continue;
+      }
+    }
     try {
       const shadow = host.attachShadow({
         mode: template.getAttribute('shadowrootmode') === 'closed' ? 'closed' : 'open',

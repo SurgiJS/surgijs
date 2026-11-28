@@ -70,4 +70,33 @@ describe('client hydration', () => {
     expect(el.children).toHaveLength(1);
     expect((el.firstElementChild as Fake).stepSize).toBe(4);
   });
+
+  it('compares revived collections and BigInt values without throwing', async () => {
+    const { island: el, host } = island();
+    await call(el, { items: [1n], open: new Map([['n', 1]]) });
+    await call(el, { items: [1n], open: new Map([['n', 1]]), stepSize: 1 });
+    expect(host.items).toBeUndefined();
+    expect(host.open).toBeUndefined();
+    await call(el, { items: [1n], open: new Map([['n', 2]]), stepSize: 1 });
+    expect(host.open).toEqual(new Map([['n', 2]]));
+    expect(host.items).toBeUndefined();
+    await call(el, { items: [2n], open: new Map([['n', 2]]), stepSize: 1 });
+    expect(host.items).toEqual([2n]);
+  });
+
+  it('records the props only after they were applied', async () => {
+    const { island: el, host } = island();
+    await call(el, { title: 'T' });
+    Object.defineProperty(host, 'stepSize', {
+      configurable: true,
+      get: () => undefined,
+      set() {
+        throw new Error('rejected');
+      },
+    });
+    await expect(call(el, { 'step-size': 1, title: 'U' })).rejects.toThrow('rejected');
+    delete (host as unknown as Record<string, unknown>).stepSize;
+    await call(el, { title: 'U' });
+    expect(host.title).toBe('U');
+  });
 });
