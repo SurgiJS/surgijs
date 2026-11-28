@@ -57,10 +57,16 @@ reviews:
         (packages/surgijs/scripts/bundle.mjs).
         - Flag any new import from outside the package and any top-level side effect.
         - Flag code that grows the bundle without need; prefer small, tree-shakable exports.
+        - A budget limit that grows by more than 1% needs a `Size growth: <reason>` line in the PR description.
         - Check signal / memo / effect ownership and cleanup: leaks, missing disposal,
           reads outside tracking scope, writes during render, broken microtask batching.
         - Check custom element lifecycle (connected/disconnected, attribute reflection,
           form association) and hydration adopting server nodes correctly.
+    - path: "packages/testing/src/**"
+      instructions: |
+        Test helpers; `@surgijs/core` is a peer and `vitest` an optional one. Only `src/setup.ts`
+        has side effects. Check that stubs leave APIs the environment already has alone and that
+        `unmount` disposes every owner `render` created.
     - path: "packages/compiler/src/**"
       instructions: |
         JSX compiler and Vite / esbuild plugins; `typescript` is the only peer dependency.
