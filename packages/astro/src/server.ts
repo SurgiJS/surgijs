@@ -80,10 +80,14 @@ const warned = new Set<string>();
 
 /**
  * A view compiled for the DOM (a package built before it reaches Astro, such as `@surgijs/ui`)
- * reads `document` while it renders. Such a component has no server markup, but the page still renders.
+ * fails in the runtime's `parseTemplate` when its template factory runs without `document`.
+ * Only that failure marks a view as DOM-only: a component that reads `window` in its own code
+ * throws from its own frame and propagates.
  */
 function isDomOnly(error: unknown): boolean {
-  return error instanceof ReferenceError && /\b(document|window|navigator|customElements|HTMLElement|CSSStyleSheet) is not defined/.test(error.message);
+  if (!(error instanceof ReferenceError) || !/\bdocument is not defined\b/.test(error.message)) return false;
+  const top = (error.stack ?? '').split('\n').find((line) => /^\s*at\s|@/.test(line));
+  return top !== undefined && /\bparseTemplate\b/.test(top);
 }
 
 async function renderToStaticMarkup(
