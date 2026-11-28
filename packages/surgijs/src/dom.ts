@@ -1,5 +1,6 @@
 import { devComponent, devNode } from './dev';
 import { createRenderEffect, untrack } from './reactivity';
+import { warn } from './warn';
 
 type Claim = (html: string, flags: number) => Node | null;
 
@@ -36,6 +37,12 @@ export function parseTemplate(html: string, flags: number): Node {
       policy = (globalThis as any).trustedTypes?.createPolicy('surgijs', { createHTML: (h: string) => h }) ?? null;
     } catch {
       policy = null;
+      if (process.env.NODE_ENV !== 'production') {
+        warn(
+          `The Trusted Types policy "surgijs" was refused. Without it, template markup is assigned as a plain string, which fails under require-trusted-types-for 'script'. ` +
+            `Add surgijs to the trusted-types directive, with 'allow-duplicates' when the page loads more than one copy of the runtime.`,
+        );
+      }
     }
   }
   const t = document.createElement('template');

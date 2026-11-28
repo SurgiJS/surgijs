@@ -31,6 +31,7 @@ describe('Trusted Types', () => {
   });
 
   it('assigns plain strings when createPolicy throws', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubGlobal('trustedTypes', {
       createPolicy: () => {
         throw new TypeError('Policy "surgijs" disallowed');
@@ -38,6 +39,10 @@ describe('Trusted Types', () => {
     });
     const { parseTemplate } = await load();
     expect((parseTemplate('<i>x</i>', 0) as Element).outerHTML).toBe('<i>x</i>');
+    parseTemplate('<i>y</i>', 0);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]![0]).toMatch(/"surgijs" was refused.*allow-duplicates/);
+    warn.mockRestore();
   });
 
   it('keeps the policy off the global object', async () => {
