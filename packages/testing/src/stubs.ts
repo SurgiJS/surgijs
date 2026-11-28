@@ -16,6 +16,16 @@ export interface StubOptions {
   force?: boolean;
 }
 
+interface Slot {
+  /** The property before any stub was installed on it. */
+  base: PropertyDescriptor | undefined;
+  /** Live installations, oldest first; the last one is in effect. */
+  stack: { value: unknown }[];
+}
+
+/** Live installations per object and property. */
+const installed = new WeakMap<object, Map<string, Slot>>();
+
 class FakeObserver {
   observe(): void {}
   unobserve(): void {}
@@ -48,30 +58,56 @@ function fakeInternals(host: HTMLElement): FakeInternals {
  * alone unless `force` is set. Returns a function that restores what it replaced.
  */
 export function installDomStubs({ force = false }: StubOptions = {}): () => void {
-  const restore: (() => void)[] = [];
+  const undo: (() => void)[] = [];
+  const restore = (): void => {
+    for (const fn of undo.reverse()) fn();
+    undo.length = 0;
+  };
   const define = (target: Target, key: string, value: unknown): void => {
-    const own = Object.getOwnPropertyDescriptor(target, key);
     if (!force && target[key] !== undefined) return;
+    let slots = installed.get(target);
+    if (!slots) installed.set(target, (slots = new Map()));
+    let slot = slots.get(key);
+    if (!slot) slots.set(key, (slot = { base: Object.getOwnPropertyDescriptor(target, key), stack: [] }));
+    const entry = { value };
+    slot.stack.push(entry);
     Object.defineProperty(target, key, { value, configurable: true, writable: true });
-    restore.push(() => (own ? Object.defineProperty(target, key, own) : delete target[key]));
+    // Undoing an installation that is not in effect only forgets it. Undoing the one in effect brings back the
+    // installation under it, or the original property, so installations can be undone in any order.
+    undo.push(() => {
+      const i = slot.stack.indexOf(entry);
+      if (i < 0) return;
+      const active = i === slot.stack.length - 1 && Object.getOwnPropertyDescriptor(target, key)?.value === value;
+      slot.stack.splice(i, 1);
+      if (slot.stack.length === 0) slots.delete(key);
+      if (!active) return;
+      const next = slot.stack.at(-1);
+      if (next) Object.defineProperty(target, key, { value: next.value, configurable: true, writable: true });
+      else if (slot.base) Object.defineProperty(target, key, slot.base);
+      else delete target[key];
+    });
   };
 
-  define(HTMLElement.prototype as unknown as Target, 'attachInternals', function (this: HTMLElement) {
-    return fakeInternals(this);
-  });
-  define(Element.prototype as unknown as Target, 'scrollIntoView', () => {});
-  define(globalThis as unknown as Target, 'ResizeObserver', FakeObserver);
-  define(globalThis as unknown as Target, 'IntersectionObserver', FakeObserver);
-  define(globalThis as unknown as Target, 'matchMedia', (query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addEventListener() {},
-    removeEventListener() {},
-    addListener() {},
-    removeListener() {},
-    dispatchEvent: () => false,
-  }));
-
-  return () => restore.reverse().forEach((fn) => fn());
+  try {
+    define(HTMLElement.prototype as unknown as Target, 'attachInternals', function (this: HTMLElement) {
+      return fakeInternals(this);
+    });
+    define(Element.prototype as unknown as Target, 'scrollIntoView', () => {});
+    define(globalThis as unknown as Target, 'ResizeObserver', FakeObserver);
+    define(globalThis as unknown as Target, 'IntersectionObserver', FakeObserver);
+    define(globalThis as unknown as Target, 'matchMedia', (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+    }));
+  } catch (error) {
+    restore();
+    throw error;
+  }
+  return restore;
 }

@@ -50,6 +50,7 @@ function textOf(node: Node): string {
 function nodesOf(value: unknown): Node[] {
   if (typeof value === 'function') return nodesOf(value());
   if (Array.isArray(value)) return value.flatMap(nodesOf);
+  if (value instanceof DocumentFragment) return [...value.childNodes];
   if (value instanceof Node) return [value];
   if (value == null || typeof value === 'boolean') return [];
   return [document.createTextNode(String(value))];
@@ -79,18 +80,34 @@ function build(ui: Renderable, props: Record<string, unknown> | undefined): Node
 export function render<E extends Element = Element>(ui: Renderable, { props, container: given }: RenderOptions = {}): RenderResult<E> {
   const container = given ?? document.body.appendChild(document.createElement('div'));
   let dispose = (): void => {};
-  const nodes = createRoot((d) => {
-    dispose = d;
-    return build(ui, props);
-  });
-  container.append(...nodes);
-  flush();
+  let nodes: Node[] = [];
+  const teardown = (): void => {
+    try {
+      dispose();
+    } finally {
+      for (const n of nodes) n.parentNode?.removeChild(n);
+      if (!given) container.remove();
+    }
+  };
+  try {
+    nodes = createRoot((d) => {
+      dispose = d;
+      return build(ui, props);
+    });
+    container.append(...nodes);
+    flush();
+  } catch (error) {
+    try {
+      teardown();
+    } catch {
+      // The error that made the render fail is the one to report.
+    }
+    throw error;
+  }
 
   const unmount = (): void => {
     if (!mounted.delete(unmount)) return;
-    dispose();
-    if (given) for (const n of nodes) n.parentNode?.removeChild(n);
-    else container.remove();
+    teardown();
   };
   mounted.add(unmount);
 
@@ -113,7 +130,16 @@ export function render<E extends Element = Element>(ui: Renderable, { props, con
   };
 }
 
-/** Unmounts everything `render` mounted. */
+/** Unmounts everything `render` mounted. A view whose teardown throws does not stop the others; the errors are rethrown together. */
 export function cleanup(): void {
-  for (const unmount of [...mounted]) unmount();
+  const errors: unknown[] = [];
+  for (const unmount of [...mounted]) {
+    try {
+      unmount();
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  if (errors.length === 1) throw errors[0];
+  if (errors.length > 1) throw new AggregateError(errors, `${errors.length} views failed to unmount`);
 }

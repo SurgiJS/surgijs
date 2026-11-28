@@ -75,6 +75,47 @@ describe('render', () => {
   });
 });
 
+describe('render failures and fragments', () => {
+  it('moves the children of a fragment and removes them on unmount', () => {
+    const container = document.body.appendChild(document.createElement('main'));
+    const fragment = document.createDocumentFragment();
+    fragment.append(document.createElement('i'), document.createElement('u'));
+    const view = render(fragment, { container });
+    expect(container.children).toHaveLength(2);
+    view.unmount();
+    expect(container.childNodes).toHaveLength(0);
+    container.remove();
+  });
+
+  it('disposes and removes a view whose setup throws, then rethrows', () => {
+    const before = document.body.children.length;
+    const onDispose = vi.fn();
+    expect(() =>
+      render(() => {
+        onCleanup(onDispose);
+        throw new Error('boom');
+      }),
+    ).toThrow('boom');
+    expect(onDispose).toHaveBeenCalledOnce();
+    expect(document.body.children.length).toBe(before);
+  });
+
+  it('keeps unmounting the other views when one teardown throws', () => {
+    const first = render('<a></a>');
+    const bad = render(() => {
+      onCleanup(() => {
+        throw new Error('cleanup failed');
+      });
+      return document.createElement('b');
+    });
+    render('<c></c>');
+    expect(() => cleanup()).toThrow('cleanup failed');
+    expect(document.body.querySelectorAll('a, b, c')).toHaveLength(0);
+    expect(() => first.unmount()).not.toThrow();
+    expect(() => bad.unmount()).not.toThrow();
+  });
+});
+
 describe('fireEvent', () => {
   it('flushes after a click so the DOM is current', () => {
     const view = render('test-counter');
@@ -156,6 +197,20 @@ describe('installDomStubs', () => {
     restore();
     expect(proto.attachInternals).toBe(before);
     form.remove();
+  });
+
+  it('restores a property another installation replaced', () => {
+    const proto = HTMLElement.prototype as unknown as { scrollIntoView?: unknown };
+    const original = proto.scrollIntoView;
+    const first = installDomStubs({ force: true });
+    const mine = proto.scrollIntoView;
+    const second = installDomStubs({ force: true });
+    const replaced = proto.scrollIntoView;
+    first();
+    expect(proto.scrollIntoView).toBe(replaced);
+    second();
+    expect(proto.scrollIntoView).toBe(original);
+    expect(mine).not.toBe(replaced);
   });
 
   it('leaves existing APIs alone', () => {
