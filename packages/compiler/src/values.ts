@@ -337,8 +337,7 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx'): UnwrapR
     if (node.type === 'ForStatement' || node.type === 'ForOfStatement' || node.type === 'ForInStatement') {
       const inner = new Scope(scope);
       const init = node.type === 'ForStatement' ? node.init : node.left;
-      if (init?.type === 'VariableDeclaration')
-        for (const d of init.declarations) for (const n of bindingNames(d.id)) inner.vars.set(n.name, Kind.Plain);
+      if (init?.type === 'VariableDeclaration') for (const d of init.declarations) declareBinding(inner, d);
       forEachChild(node, (c) => visit(c, node, inner));
       return;
     }

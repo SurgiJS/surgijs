@@ -28,6 +28,11 @@ describe('unwrapGetterReads', () => {
     expect(() => unwrap(`const { a = 1 } = ${fn}(() => ({}));`)).toThrow(/cannot destructure/);
   });
 
+  it('rejects destructuring a getter in a loop initializer', () => {
+    expect(() => unwrap('for (const { user } = useContext(Ctx); user;) {}')).toThrow(/cannot destructure/);
+    expect(unwrap('for (const ctx = useContext(Ctx); ctx();) {}')).toBe('for (const ctx = useContext(Ctx); ctx();) {}');
+  });
+
   it('keeps a rest binding of the tuple', () => {
     expect(unwrap('const [...tuple] = useState(0); tuple[0]();')).toBe('const [...tuple] = useState(0); tuple[0]();');
   });
