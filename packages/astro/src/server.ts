@@ -59,34 +59,77 @@ function check(Component: unknown): boolean {
   return meta(Component) !== undefined;
 }
 
+const kebab = (s: string): string => s.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
+const camel = (s: string): string => s.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
+
+/** The prop an attribute stands for: `step-size` sets the `stepSize` prop, as `attributeChangedCallback` does. */
+function propName(schema: Record<string, unknown>, name: string): string {
+  if (Object.hasOwn(schema, name)) return name;
+  const k = camel(name);
+  return Object.hasOwn(schema, k) ? k : name;
+}
+
+/** The host with its attributes and the slot markup as light DOM, and no shadow root: the element renders on upgrade. */
+function bareHost(tag: string, props: Props, slots: Record<string, string>): string {
+  let attrs = '';
+  for (const k in props) attrs += attrPart(kebab(k), props[k]);
+  return `<${tag}${attrs}>${slotMarkup(slots)}</${tag}>`;
+}
+
+const warned = new Set<string>();
+
+/**
+ * A view compiled for the DOM (a package built before it reaches Astro, such as `@surgijs/ui`)
+ * reads `document` while it renders. Such a component has no server markup, but the page still renders.
+ */
+function isDomOnly(error: unknown): boolean {
+  return error instanceof ReferenceError && /\b(document|window|navigator|customElements|HTMLElement|CSSStyleSheet) is not defined/.test(error.message);
+}
+
 async function renderToStaticMarkup(
   Component: unknown,
   rawProps: Props,
   slots: Record<string, string> = {},
 ): Promise<{ html: string }> {
   const { tag, render, schema = {}, options = {} } = meta(Component)!;
-  const props: Props = {};
+  // `attrs` is what the host carries, `values` what the view reads. An explicit `false` stays an attribute,
+  // because the element sees an absent one as `undefined`, which a view may default differently.
+  const attrs: Props = {};
+  const values: Props = {};
   for (const k in rawProps) {
     const v = rawProps[k];
-    if (v !== undefined && typeof v !== 'function' && typeof v !== 'symbol') props[k] = coerce(schema[k], v);
+    if (v === undefined || typeof v === 'function' || typeof v === 'symbol') continue;
+    const name = propName(schema, k);
+    const value = coerce(schema[name], v);
+    values[name] = value;
+    attrs[name] = value === false && schema[name] === Boolean ? 'false' : v;
   }
+  const view: View = (_, host) => render(new Proxy({}, { get: (_t, k) => () => values[k as string] }) as never, host);
 
-  // A light DOM component has no shadow root to adopt, so its host is left for the client to fill.
-  if (options.shadow === false) {
-    let attrs = '';
-    for (const k in props) attrs += attrPart(k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()), props[k]);
-    return { html: `<${tag}${attrs}></${tag}>` };
-  }
+  // A light DOM component has no shadow root to adopt: it keeps its children and renders them on upgrade.
+  if (options.shadow === false) return { html: bareHost(tag, attrs, slots) };
 
   const shadow = typeof options.shadow === 'object' ? options.shadow : undefined;
-  const html = await collect(
-    renderToStream(tag, render, props, {
-      children: slotMarkup(slots),
-      ...(shadow?.delegatesFocus ? { delegatesFocus: true } : {}),
-      ...(options.styles ? { styles: options.styles } : {}),
-    }),
-  );
-  return { html };
+  try {
+    const html = await collect(
+      renderToStream(tag, view, attrs, {
+        children: slotMarkup(slots),
+        ...(shadow?.delegatesFocus ? { delegatesFocus: true } : {}),
+        ...(options.styles ? { styles: options.styles } : {}),
+      }),
+    );
+    return { html };
+  } catch (error) {
+    if (!isDomOnly(error)) throw error;
+    if (!warned.has(tag)) {
+      warned.add(tag);
+      console.warn(
+        `[@surgijs/astro] <${tag}> has a view compiled for the DOM, so it renders in the browser only (${(error as Error).message}). ` +
+          'Render it from a view compiled for the server, as `renderButton` of @surgijs/ui does, to get server markup.',
+      );
+    }
+    return { html: bareHost(tag, attrs, slots) };
+  }
 }
 
 export default { check, renderToStaticMarkup, supportsAstroStaticSlot: false };

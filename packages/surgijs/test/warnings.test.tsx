@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createEffect, createMemo, createRoot, createSignal, defineComponent, flush, For, untrack } from '@surgijs/core';
+import { createEffect, createMemo, createRoot, createSignal, defineComponent, flush, For, Match, onCleanup, Show, Switch, untrack } from '@surgijs/core';
 import { bind } from '@surgijs/core/internal';
 
 let warn: ReturnType<typeof vi.spyOn>;
@@ -73,12 +73,67 @@ describe('dev warnings', () => {
       });
       expect(warn).not.toHaveBeenCalled();
     });
+
+    it('allows writes in cleanups of Show, Switch and For rows', () => {
+      const [on, setOn] = createSignal(true);
+      const [items, setItems] = createSignal([1, 2]);
+      const [closed, setClosed] = createSignal(0);
+      const Row = () => {
+        onCleanup(() => setClosed((c) => c + 1));
+        return <i />;
+      };
+      createRoot(() => {
+        document.body.append(
+          (
+            <div>
+              <Show when={on()}>
+                <Row />
+              </Show>
+              <Switch>
+                <Match when={on()}>
+                  <Row />
+                </Match>
+              </Switch>
+              <For each={items()} by={(i) => i}>
+                {() => <Row />}
+              </For>
+            </div>
+          ) as Node,
+        );
+      });
+      setOn(false);
+      setItems([1]);
+      flush();
+      expect(closed()).toBe(3);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('allows props and attributes set on custom elements that JSX creates inside a memo', () => {
+      defineComponent<{ count: number; label: string }>('warn-memo-el', (props) => <b>{props.count()}</b>, { count: Number, label: String });
+      createRoot(() => {
+        const [n] = createSignal(1);
+        createMemo(() => (
+          <div>
+            <warn-memo-el count={n()} label="a" />
+            <warn-memo-el count={2} label="b" />
+          </div>
+        ))();
+      });
+      expect(warn).not.toHaveBeenCalled();
+    });
   });
 
   describe('For without by', () => {
+    let core: typeof import('@surgijs/core');
+
+    beforeEach(async () => {
+      vi.resetModules();
+      core = await import('@surgijs/core');
+    });
+
     const run = (each: unknown[], by?: (item: any) => unknown): void => {
-      createRoot(() => {
-        For({ each, by, children: () => document.createElement('i') });
+      core.createRoot(() => {
+        core.For({ each, by, children: () => document.createElement('i') });
       });
     };
 
@@ -88,13 +143,15 @@ describe('dev warnings', () => {
       expect(messages()[0]).toContain('<For> keys rows by object identity');
     });
 
-    it('warns once per For', () => {
-      createRoot(() => {
-        const [items, setItems] = createSignal<object[]>([{ id: 1 }]);
-        For({ each: items, children: () => document.createElement('i') });
+    it('warns once for every For on the page', () => {
+      core.createRoot(() => {
+        const [items, setItems] = core.createSignal<object[]>([{ id: 1 }]);
+        core.For({ each: items, children: () => document.createElement('i') });
         setItems([{ id: 2 }]);
-        flush();
+        core.flush();
       });
+      run([{ id: 3 }]);
+      run([{ id: 4 }]);
       expect(messages()).toHaveLength(1);
     });
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { defineComponent, flush } from '@surgijs/core';
+import { defineComponent, flush, type ReactiveProps } from '@surgijs/core';
 import { disableHydration, enableHydration } from '@surgijs/core/hydrate';
 import { attrPart, escape, escapeRaw, renderToStream, renderToString, shadowHTML } from '@surgijs/core/server';
 import { Counter } from '../../../apps/playground/src/counter.tsx';
@@ -280,6 +280,15 @@ describe('hydration', () => {
     expect(el.shadowRoot!.innerHTML).toBe('<div><b>Items</b>a</div>');
     disableHydration();
     log.mockRestore();
+  });
+
+  it('keeps the children of a light DOM host while hydration is on', () => {
+    enableHydration();
+    defineComponent('x-light-hyd', (props: ReactiveProps<{}>) => <section>{props.children}</section>, {}, { shadow: false });
+    const el = document.createElement('x-light-hyd');
+    el.innerHTML = '<b>kept</b>';
+    document.body.appendChild(el);
+    expect(el.innerHTML).toBe('<section><b>kept</b></section>');
   });
 
   it('replaces a prefilled shadow root without enableHydration', () => {

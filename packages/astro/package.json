@@ -47,6 +47,11 @@
       "types": "./dist/hydrate.d.ts",
       "import": "./dist/hydrate.js"
     },
+    "./transitions": {
+      "@surgijs/source": "./src/transitions.ts",
+      "types": "./dist/transitions.d.ts",
+      "import": "./dist/transitions.js"
+    },
     "./package.json": "./package.json"
   },
   "main": "./dist/index.js",

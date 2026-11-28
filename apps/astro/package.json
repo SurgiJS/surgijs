@@ -12,6 +12,7 @@
     "@surgijs/astro": "workspace:*",
     "@surgijs/compiler": "workspace:*",
     "@surgijs/core": "workspace:*",
+    "@surgijs/ui": "workspace:*",
     "astro": "^7.4.13"
   }
 }
