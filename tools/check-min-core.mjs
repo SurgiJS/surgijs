@@ -2,9 +2,9 @@
 // Builds and tests a package against the lowest published @surgijs/core its peer range allows,
 // so a peer range that admits a release the package cannot work with fails CI.
 //
-//   node tools/check-min-core.mjs <ui|store>
+//   node tools/check-min-core.mjs <ui|store|astro>
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -37,9 +37,15 @@ const versions = (() => {
   try {
     out = capture('npm', ['view', `@surgijs/core@${range}`, 'version', '--json']);
   } catch (error) {
-    // npm exits with E404 when nothing on the registry satisfies the range.
-    if (error.status === 1) return [];
-    throw error;
+    // E404 means nothing on the registry satisfies the range. Any other failure (offline,
+    // registry down, npm missing) must not pass for "nothing to test".
+    let code;
+    try {
+      code = JSON.parse(error.stdout).error?.code;
+    } catch {}
+    if (code === 'E404') return [];
+    console.error(`::error::${name}: cannot list @surgijs/core releases (${code ?? error.code ?? error.message}). ${error.stderr ?? ''}`);
+    process.exit(1);
   }
   return out.trim() ? [].concat(JSON.parse(out)) : [];
 })();
@@ -83,6 +89,30 @@ try {
     tsconfig,
     JSON.stringify({ extends: './tsconfig.json', compilerOptions: { paths } }, null, 2),
   );
+
+  // Entry points the workspace added after this release do not exist in it. The vite alias fails
+  // them at test time; tsc would resolve them to the workspace sources, so list the imports here.
+  const missing = new Set();
+  const scan = (folder) => {
+    for (const entry of readdirSync(folder, { recursive: true })) {
+      if (!/\.[cm]?[jt]sx?$/.test(entry)) continue;
+      const text = readFileSync(join(folder, entry), 'utf8');
+      for (const [, sub = ''] of text.matchAll(/['"]@surgijs\/core(\/[\w./-]+)?['"]/g)) {
+        if (!paths['@surgijs/core' + sub]) missing.add('@surgijs/core' + sub);
+      }
+    }
+  };
+  for (const folder of ['src', 'test']) {
+    try {
+      scan(join(dir, folder));
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  if (missing.size) {
+    console.error(`${name} imports ${[...missing].join(', ')}, which @surgijs/core@${min} does not export.`);
+    throw Object.assign(new Error('missing entry point'), { status: 1 });
+  }
 
   const env = { ...process.env, SURGI_CORE_DIR: core };
   run('pnpm', ['exec', 'tsc', '--noEmit', '-p', tsconfig], { cwd: dir, env });

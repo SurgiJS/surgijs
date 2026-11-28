@@ -54,6 +54,8 @@ In `.tsx` and `.jsx` files the compiler rewrites `[a, b]` into `() => [a(), b()]
 
 JSX and template literals in components read getters for you: `{count}` and `` `${title}` `` update when the signal changes. In other code call the getter, `count() * 2`, as TypeScript sees a getter there.
 
+The first element of `useState`, `useReducer` and `createSignal` is a getter, so it takes a name: `const [state, dispatch] = useReducer(...)` and `state().count`. Destructuring it, as in `const [{ count }, dispatch] = ...`, would read the fields of the function and bind `undefined`, so the compiler stops with an error that names the line.
+
 ## Signals outside components
 
 ```ts

@@ -92,4 +92,45 @@ describe('vue adapter', () => {
     expect(status.value.isPending).toBe(true);
     scope.stop();
   });
+
+  it('throws outside an effect scope and does not subscribe', () => {
+    const store = createStore({ count: 1 });
+    const subscribe = vi.spyOn(store, 'subscribe');
+    expect(() => fromStore(store, (s) => s.count)).toThrow(/effect scope/);
+    expect(() => fromStatus(store, 'count' as never)).toThrow(/effect scope/);
+    expect(subscribe).not.toHaveBeenCalled();
+  });
+
+  it('ends with an explicit scope outside any scope', () => {
+    const store = createStore({ count: 1 });
+    const scope = effectScope();
+    const count = fromStore(store, (s) => s.count, { scope });
+    store.set('count', 2);
+    expect(count.value).toBe(2);
+    scope.stop();
+    store.set('count', 3);
+    expect(count.value).toBe(2);
+  });
+
+  it('does not subscribe to a stopped scope', () => {
+    const store = createStore({ count: 1 });
+    const scope = effectScope();
+    scope.stop();
+    const subscribe = vi.spyOn(store, 'subscribe');
+    const count = fromStore(store, (s) => s.count, { scope });
+    expect(subscribe).not.toHaveBeenCalled();
+    store.set('count', 2);
+    expect(count.value).toBe(1);
+  });
+
+  it('compares with the equals option', () => {
+    const store = createStore({ user: { name: 'ada' } as { name: string } });
+    const scope = effectScope();
+    const user = scope.run(() => fromStore(store, (s) => s.user, { equals: (a, b) => a.name.length === b.name.length }))!;
+    store.set('user', { name: 'bob' });
+    expect(user.value.name).toBe('ada');
+    store.set('user', { name: 'grace' });
+    expect(user.value.name).toBe('grace');
+    scope.stop();
+  });
 });
