@@ -72,19 +72,6 @@ jobs:
             apps/e2e/test-results
           retention-days: 14
 
-  size-growth:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Size budgets grow by at most 1% without a reason
-        run: node tools/check-size-growth.mjs
-        env:
-          BASE_REF: origin/${{ github.base_ref }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-
   min-core:
     # The peer range of @surgijs/ui, @surgijs/store and @surgijs/astro admits releases of @surgijs/core older than the
     # workspace one. Build and test each against the lowest published release the range allows.

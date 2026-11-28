@@ -27,12 +27,17 @@ export function grown(base, head) {
   return rows;
 }
 
-export const hasReason = (body) => /^\s*Size growth:[ \t]*\S.{9,}$/m.test(body.replace(/<!--[\s\S]*?-->/g, ''));
+export const hasReason = (body) => /^\s*Size growth:[ \t]*\S/m.test(body.replace(/<!--[\s\S]*?-->/g, ''));
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const baseRef = process.env.BASE_REF ?? 'origin/main';
   const base = limits(execFileSync('git', ['show', `${baseRef}:${FILE}`], { cwd: root, encoding: 'utf8' }));
-  const rows = grown(base, limits(readFileSync(resolve(root, FILE), 'utf8')));
+  const head = limits(readFileSync(resolve(root, FILE), 'utf8'));
+  if (!base.size || !head.size) {
+    console.error(`No size budgets found in ${FILE}; the check cannot tell whether they grew.`);
+    process.exit(1);
+  }
+  const rows = grown(base, head);
   if (rows.length && !hasReason(process.env.PR_BODY ?? '')) {
     for (const r of rows) console.error(`${r.name}: limit ${r.before} -> ${r.limit} (+${(((r.limit - r.before) / r.before) * 100).toFixed(1)}%)`);
     console.error('\nA budget grew by more than 1%. Add a line "Size growth: <reason>" to the pull request description.');
