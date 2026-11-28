@@ -47,6 +47,11 @@ reviews:
         - Views run on the server too (`host` is undefined there); flag DOM access during render.
         - Check accessibility: native elements first, accessible names, focus handling,
           `aria-*` states, keyboard support, reduced motion and forced colors.
+    - path: "apps/e2e/**"
+      instructions: |
+        Integration suite: real pages in Chromium with no screenshots. Flag fixed sleeps,
+        assertions that pass while the page logs errors, and fixtures that bypass the published
+        entry points of the packages.
     - path: "apps/storybook/e2e/**"
       instructions: |
         Playwright suite run in the official image. Screenshots must stay deterministic:

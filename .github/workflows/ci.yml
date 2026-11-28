@@ -35,6 +35,43 @@ jobs:
           pnpm --filter @surgijs/next-example build
           grep -q 'shadowrootmode="open"' apps/next/.next/server/app/index.html
 
+  integrations-e2e:
+    # The Astro and Next.js examples and Vue and Angular fixtures in a real browser. Astro runs on
+    # every major the peer range of @surgijs/astro admits.
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      options: --ipc=host
+    env:
+      HOME: /root
+      CI: '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        astro: ['5', '6', '7']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Astro ${{ matrix.astro }}
+        run: pnpm --filter @surgijs/astro-example add astro@${{ matrix.astro }}
+      - run: pnpm build
+      - run: pnpm --filter @surgijs/e2e build:apps
+      - run: pnpm --filter @surgijs/e2e build:fixtures
+      - run: pnpm --filter @surgijs/e2e test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: integrations-report-astro-${{ matrix.astro }}
+          path: |
+            apps/e2e/playwright-report
+            apps/e2e/test-results
+          retention-days: 14
+
   size-growth:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

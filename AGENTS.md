@@ -15,6 +15,7 @@ SurgiJS compiles JSX/TSX into standard Web Components: the compiler hoists stati
 | `packages/ui` | `@surgijs/ui` | Accessible web components. `@surgijs/core` is a peer. |
 | `apps/docs` | private | VitePress documentation. |
 | `apps/playground` | private | Examples used by runtime tests and docs. |
+| `apps/e2e` | private | Playwright suite for integrations: Astro and Next.js examples, Vue and Angular fixtures. |
 | `apps/storybook` | private | Stories for `@surgijs/ui` and the Playwright suite in `e2e/`. |
 | `bench` | private | Benchmark against other libraries. |
 
@@ -28,7 +29,7 @@ pnpm size             # gzip budgets
 pnpm build            # tsup builds of packages/*
 ```
 
-Run all four before every commit. One package: `pnpm vitest run --project <name>` with `compiler`, `surgijs`, `store`, `ui`, `astro` or `testing`; add a file path to narrow it. Other scripts (`dev`, `docs:dev`, `storybook`, `test:e2e`, `bench`) are in the root `package.json`.
+Run all four before every commit. One package: `pnpm vitest run --project <name>` with `compiler`, `surgijs`, `store`, `ui`, `astro` or `testing`; add a file path to narrow it. Other scripts (`dev`, `docs:dev`, `storybook`, `test:e2e`, `test:e2e:integrations`, `bench`) are in the root `package.json`.
 
 ## Rules
 
