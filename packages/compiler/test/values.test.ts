@@ -22,6 +22,10 @@ describe('unwrapGetterReads', () => {
     expect(() => unwrap(`const [{ a } = {}, set] = ${fn}(init);`)).toThrow(/cannot destructure/);
   });
 
+  it('keeps a rest binding of the tuple', () => {
+    expect(unwrap('const [...tuple] = useState(0); tuple[0]();')).toBe('const [...tuple] = useState(0); tuple[0]();');
+  });
+
   it('keeps explicit calls and declarations', () => {
     expect(unwrap('const [a] = createSignal(1); a(); const o = { a: 1 }; o.a;')).toBe(
       'const [a] = createSignal(1); a(); const o = { a: 1 }; o.a;',

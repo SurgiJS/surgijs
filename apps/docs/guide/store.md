@@ -135,7 +135,14 @@ class Weather {
 
 Angular accepts `{ destroyRef }` as the third argument when there is no injection context, for example in a function that runs outside a component or service. Angular 19 or newer is required: the adapter writes its signal from a store subscription, which earlier versions reject with NG0600 when the store changes inside an `effect`.
 
-Vue throws outside an effect scope, because nothing would end the subscription. Pass `{ scope }` as the third argument to bind it to a scope created elsewhere, for example `fromStore(store, selector, { scope: effectScope(true) })`.
+Vue throws outside an effect scope, because nothing would end the subscription. Pass `{ scope }` as the third argument to bind it to a scope created elsewhere. A detached scope does not stop with a parent, so keep it and call `stop()` when the subscription is no longer needed:
+
+```ts
+const scope = effectScope(true);
+const city = fromStore(store, (s) => s.city, { scope });
+// later, in the caller's teardown
+scope.stop();
+```
 
 Pass `{ equals }` to change the comparison in Vue and Angular. `equals` defaults to deep equality, as in `subscribe`.
 

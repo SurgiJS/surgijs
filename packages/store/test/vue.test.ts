@@ -116,7 +116,9 @@ describe('vue adapter', () => {
     const store = createStore({ count: 1 });
     const scope = effectScope();
     scope.stop();
+    const subscribe = vi.spyOn(store, 'subscribe');
     const count = fromStore(store, (s) => s.count, { scope });
+    expect(subscribe).not.toHaveBeenCalled();
     store.set('count', 2);
     expect(count.value).toBe(1);
   });

@@ -32,6 +32,7 @@ export function fromStore<D extends Record<string, unknown>, T>(
   const scope = ownerScope(options.scope);
   const equals = (options.equals ?? deepEqual) as Equals<T>;
   const value = shallowRef<T>(store.get(selector));
+  if (!scope.active) return value;
   const stop = store.subscribe(
     selector,
     (next) => {
@@ -52,6 +53,7 @@ export function fromStatus<D extends Record<string, unknown>, K extends RemoteKe
   const scope = ownerScope(options.scope);
   const read = () => store.status(key);
   const value = shallowRef(read());
+  if (!scope.active) return value;
   const stop = store.subscribe(
     read,
     (next) => {

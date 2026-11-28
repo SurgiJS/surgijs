@@ -194,7 +194,7 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx'): UnwrapR
           if (target?.type === 'Identifier') {
             scope.vars.set(target.name, Kind.Getter);
             if (isTextualInit(init)) textual.add(target.name);
-          } else if (target) {
+          } else if (target?.type === 'ObjectPattern' || target?.type === 'ArrayPattern') {
             // A pattern would destructure the getter function itself and bind `undefined`.
             const line = code.slice(0, target.start).split('\n').length;
             throw new SyntaxError(
