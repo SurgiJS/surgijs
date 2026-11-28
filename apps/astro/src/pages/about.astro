@@ -1,0 +1,17 @@
+---
+import { ClientRouter } from 'astro:transitions';
+import { MyCounter } from '../components/counter.tsx';
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>About</title>
+    <ClientRouter />
+  </head>
+  <body>
+    <h1>About</h1>
+    <a href="/">Home</a>
+    <MyCounter client:load title="After navigation" />
+  </body>
+</html>

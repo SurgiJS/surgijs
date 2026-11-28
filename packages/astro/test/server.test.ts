@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import renderer from '../src/server.ts';
-import { Card, Late, Light } from './fixtures/components.tsx';
+import { Card, Late, Light, Sized } from './fixtures/components.tsx';
+import { DomOnly } from './fixtures/dom-view.ts';
 
 const render = (Component: unknown, props = {}, slots = {}) => renderer.renderToStaticMarkup(Component, props, slots);
 
@@ -52,7 +53,34 @@ describe('renderToStaticMarkup', () => {
     expect((await render(Late)).html).toBe('<x-late><template shadowrootmode="open"><b>late</b></template></x-late>');
   });
 
-  it('leaves a light DOM component to the client', async () => {
-    expect((await render(Light, { title: 'x' }, { default: 'child' })).html).toBe('<x-light title="x"></x-light>');
+  it('keeps the children of a light DOM component for the client to render', async () => {
+    const { html } = await render(Light, { title: 'x' }, { default: 'child', side: '<i>s</i>' });
+    expect(html).toBe(
+      '<x-light title="x"><astro-slot>child</astro-slot><div slot="side" style="display:contents"><astro-slot name="side"><i>s</i></astro-slot></div></x-light>',
+    );
+  });
+
+  it('maps kebab-case attributes to the props they set and reads them by type', async () => {
+    const { html } = await render(Sized, { 'step-size': '5', 'is-open': 'false', 'data-id': 'x' });
+    expect(html).toContain('<x-sized step-size="5" data-id="x">');
+    expect(html).toContain('<p><i>5</i><b>false</b></p>');
+    expect((await render(Sized, { stepSize: '7', isOpen: '' })).html).toContain('<p><i>7</i><b>true</b></p>');
+  });
+
+  it('renders the host alone when a precompiled view needs the DOM', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const first = await render(DomOnly, { label: 'Hi' }, { default: 'child' });
+    expect(first.html).toBe('<x-dom-only label="Hi"><astro-slot>child</astro-slot></x-dom-only>');
+    await render(DomOnly, { label: 'Again' });
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]![0]).toContain('<x-dom-only>');
+    warn.mockRestore();
+  });
+
+  it('does not hide other render errors', async () => {
+    const Broken = (await import('@surgijs/core')).defineComponent('x-broken', () => {
+      throw new Error('boom');
+    });
+    await expect(render(Broken)).rejects.toThrow('boom');
   });
 });

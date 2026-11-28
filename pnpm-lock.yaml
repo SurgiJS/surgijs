@@ -47,6 +47,9 @@ importers:
       '@surgijs/core':
         specifier: workspace:*
         version: link:../../packages/surgijs
+      '@surgijs/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       astro:
         specifier: ^7.4.13
         version: 7.4.13(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)

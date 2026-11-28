@@ -6,7 +6,8 @@ export type SurgiAstroOptions = Pick<SurgiVitePluginOptions, 'include' | 'module
 /**
  * Astro integration for SurgiJS. It compiles `.tsx` components for the DOM in the browser and for
  * the server in Astro's SSR graph, registers the renderer that turns a component into declarative
- * shadow DOM, and turns on hydration before an island runs.
+ * shadow DOM, and turns on hydration before an island runs. It also expands declarative shadow
+ * roots in pages that `<ClientRouter />` swaps in.
  */
 export default function surgijs(options: SurgiAstroOptions = {}): AstroIntegration {
   return {
@@ -19,6 +20,7 @@ export default function surgijs(options: SurgiAstroOptions = {}): AstroIntegrati
           serverEntrypoint: '@surgijs/astro/server',
         });
         injectScript('before-hydration', "import '@surgijs/astro/hydrate';");
+        injectScript('page', "import '@surgijs/astro/transitions';");
         updateConfig({
           vite: {
             plugins: [surgi({ ...options, generate: 'auto' }) as never],
