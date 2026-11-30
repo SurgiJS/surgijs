@@ -77,30 +77,43 @@ describe('useStore snapshot', () => {
 });
 
 describe('useStatus', () => {
-  function makeStore() {
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((r) => (resolve = r));
+    return { promise, resolve };
+  }
+
+  function makeStore(gate: Promise<unknown> = Promise.resolve(), options: { staleTime?: number } = {}) {
     return createStore({
       id: 1,
       city: remote({
         deps: (get) => [get.id],
         fetch: async (get) => {
-          await new Promise((r) => setTimeout(r, 10));
+          await gate;
           return { name: `city-${get('id')}` };
         },
         retry: false,
         gcTime: 0,
+        ...options,
       }),
     });
   }
 
+  const statusOf = (el: HTMLElement) => el.querySelector('span')?.getAttribute('data-status');
+
   it('follows the remote status and keeps it loaded while mounted', async () => {
-    const store = makeStore();
+    const gate = deferred<void>();
+    const store = makeStore(gate.promise);
     function View() {
       const status = useStatus(store, 'city');
       return createElement('span', { 'data-status': status.status });
     }
     const { el, unmount } = mount(createElement(View));
-    expect(el.querySelector('span')?.getAttribute('data-status')).toBe('pending');
-    await vi.waitFor(() => expect(el.querySelector('span')?.getAttribute('data-status')).toBe('success'));
+    expect(statusOf(el)).toBe('pending');
+    await act(async () => {
+      gate.resolve();
+    });
+    await vi.waitFor(() => expect(statusOf(el)).toBe('success'));
     expect(store.status('city').isActive).toBe(true);
     unmount();
     expect(store.status('city').isActive).toBe(false);
@@ -114,7 +127,31 @@ describe('useStatus', () => {
       return createElement('span', { 'data-status': status.status });
     }
     const { el, unmount } = mount(createElement(StoreProvider, { store: store as never }, createElement(View)));
-    await vi.waitFor(() => expect(el.querySelector('span')?.getAttribute('data-status')).toBe('success'));
+    await vi.waitFor(() => expect(statusOf(el)).toBe('success'));
+    unmount();
+  });
+
+  it('accepts a key without type arguments inside StoreProvider', () => {
+    const store = makeStore();
+    function View() {
+      const status = useStatus('city');
+      return createElement('span', { 'data-status': status.status });
+    }
+    const { el, unmount } = mount(createElement(StoreProvider, { store: store as never }, createElement(View)));
+    expect(statusOf(el)).toBe('pending');
+    unmount();
+  });
+
+  it('reports isActive for a remote prefetched before mount', async () => {
+    const store = makeStore(Promise.resolve(), { staleTime: Infinity });
+    await store.prefetch('city');
+    expect(store.status('city').isActive).toBe(false);
+    function View() {
+      const status = useStatus(store, 'city');
+      return createElement('span', { 'data-status': String(status.isActive) });
+    }
+    const { el, unmount } = mount(createElement(View));
+    expect(statusOf(el)).toBe('true');
     unmount();
   });
 });
