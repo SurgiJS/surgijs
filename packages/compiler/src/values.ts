@@ -187,6 +187,13 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx'): UnwrapR
     if (!init) return;
     if (init.type === 'CallExpression' && init.callee.type === 'Identifier' && GETTER_FNS.has(init.callee.name)) {
       const fn = init.callee.name;
+      const reject = (target: Node, what: string): never => {
+        const line = code.slice(0, target.start).split('\n').length;
+        throw new SyntaxError(
+          `${filename}:${line}: \`${fn}\` returns ${what}, so \`${code.slice(target.start, target.end)}\` cannot destructure it. ` +
+            `Bind the getter to a name and read the fields from it, for example \`const ${TUPLE_FNS.has(fn) ? '[state, ...]' : 'state'} = ${fn}(...)\` and \`state().field\`.`,
+        );
+      };
       if (TUPLE_FNS.has(fn)) {
         if (decl.id.type === 'ArrayPattern') {
           const first = decl.id.elements[0];
@@ -196,14 +203,11 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx'): UnwrapR
             if (isTextualInit(init)) textual.add(target.name);
           } else if (target?.type === 'ObjectPattern' || target?.type === 'ArrayPattern') {
             // A pattern would destructure the getter function itself and bind `undefined`.
-            const line = code.slice(0, target.start).split('\n').length;
-            throw new SyntaxError(
-              `${filename}:${line}: \`${fn}\` returns a getter as its first element, so \`${code.slice(target.start, target.end)}\` cannot destructure it. ` +
-                `Bind the getter to a name and read the fields from it, for example \`const [state, ...] = ${fn}(...)\` and \`state().field\`.`,
-            );
+            reject(target, 'a getter as its first element');
           }
         }
       } else if (decl.id.type === 'Identifier') scope.vars.set(decl.id.name, Kind.Getter);
+      else if (decl.id.type === 'ObjectPattern' || decl.id.type === 'ArrayPattern') reject(decl.id, 'a getter');
       return;
     }
     if (init.type === 'Identifier' && scope.lookup(init.name) === Kind.Bag) {
@@ -333,8 +337,7 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx'): UnwrapR
     if (node.type === 'ForStatement' || node.type === 'ForOfStatement' || node.type === 'ForInStatement') {
       const inner = new Scope(scope);
       const init = node.type === 'ForStatement' ? node.init : node.left;
-      if (init?.type === 'VariableDeclaration')
-        for (const d of init.declarations) for (const n of bindingNames(d.id)) inner.vars.set(n.name, Kind.Plain);
+      if (init?.type === 'VariableDeclaration') for (const d of init.declarations) declareBinding(inner, d);
       forEachChild(node, (c) => visit(c, node, inner));
       return;
     }

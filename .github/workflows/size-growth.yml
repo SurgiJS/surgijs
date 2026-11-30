@@ -1,0 +1,22 @@
+name: Size growth
+
+on:
+  pull_request:
+    # `edited` reruns the check when the description changes, so the result matches the explanation in it.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  size-growth:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Size budgets grow by at most 1% without a reason
+        run: node tools/check-size-growth.mjs
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}

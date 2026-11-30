@@ -22,6 +22,17 @@ describe('unwrapGetterReads', () => {
     expect(() => unwrap(`const [{ a } = {}, set] = ${fn}(init);`)).toThrow(/cannot destructure/);
   });
 
+  it.each(['useMemo', 'createMemo', 'useContext'])('rejects destructuring the getter returned by %s', (fn) => {
+    expect(() => unwrapGetterReads(`const x = 1;\nconst { user } = ${fn}(Ctx);`, 'a.tsx')).toThrow(/a\.tsx:2: .*returns a getter.*cannot destructure/);
+    expect(() => unwrap(`const [a, b] = ${fn}(Ctx);`)).toThrow(/cannot destructure/);
+    expect(() => unwrap(`const { a = 1 } = ${fn}(() => ({}));`)).toThrow(/cannot destructure/);
+  });
+
+  it('rejects destructuring a getter in a loop initializer', () => {
+    expect(() => unwrap('for (const { user } = useContext(Ctx); user;) {}')).toThrow(/cannot destructure/);
+    expect(unwrap('for (const ctx = useContext(Ctx); ctx();) {}')).toBe('for (const ctx = useContext(Ctx); ctx();) {}');
+  });
+
   it('keeps a rest binding of the tuple', () => {
     expect(unwrap('const [...tuple] = useState(0); tuple[0]();')).toBe('const [...tuple] = useState(0); tuple[0]();');
   });

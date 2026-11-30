@@ -1,5 +1,7 @@
 ## Summary
 
+Size growth: <!-- only when a budget limit in packages/surgijs/scripts/bundle.mjs grows by more than 1%: the reason -->
+
 ## Checklist
 
 - [ ] `pnpm typecheck`, `pnpm test`, `pnpm size`, `pnpm build` pass

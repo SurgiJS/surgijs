@@ -89,4 +89,15 @@ describe('renderToStaticMarkup', () => {
     });
     await expect(render(Broken)).rejects.toThrow('boom');
   });
+
+  it('does not hide a component that reads a browser global in its own code', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { defineComponent } = await import('@surgijs/core');
+    const Reads = defineComponent('x-reads-window', () => (window as { innerWidth: number }).innerWidth as never);
+    const ReadsDocument = defineComponent('x-reads-document', () => document.title as never);
+    await expect(render(Reads)).rejects.toThrow('window is not defined');
+    await expect(render(ReadsDocument)).rejects.toThrow('document is not defined');
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
 });

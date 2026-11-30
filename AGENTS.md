@@ -11,9 +11,11 @@ SurgiJS compiles JSX/TSX into standard Web Components: the compiler hoists stati
 | `packages/surgijs` | `@surgijs/core` | Runtime: signals, `defineComponent`, control flow, SSR, hydration. Zero dependencies. |
 | `packages/compiler` | `@surgijs/compiler` | JSX compiler, Vite / Rollup and esbuild plugins. `oxc-parser` is the only runtime dependency. |
 | `packages/store` | `@surgijs/store` | Framework-agnostic store. Does not depend on the runtime. |
+| `packages/testing` | `@surgijs/testing` | Test helpers for Vitest and happy-dom: `render`, `fireEvent`, `flush`, DOM stubs. `@surgijs/core` is a peer. |
 | `packages/ui` | `@surgijs/ui` | Accessible web components. `@surgijs/core` is a peer. |
 | `apps/docs` | private | VitePress documentation. |
 | `apps/playground` | private | Examples used by runtime tests and docs. |
+| `apps/e2e` | private | Playwright suite for integrations: Astro and Next.js examples, Vue and Angular fixtures. |
 | `apps/storybook` | private | Stories for `@surgijs/ui` and the Playwright suite in `e2e/`. |
 | `bench` | private | Benchmark against other libraries. |
 
@@ -27,13 +29,13 @@ pnpm size             # gzip budgets
 pnpm build            # tsup builds of packages/*
 ```
 
-Run all four before every commit. One package: `pnpm vitest run --project <name>` with `compiler`, `surgijs`, `store` or `ui`; add a file path to narrow it. Other scripts (`dev`, `docs:dev`, `storybook`, `test:e2e`, `bench`) are in the root `package.json`.
+Run all four before every commit. One package: `pnpm vitest run --project <name>` with `compiler`, `surgijs`, `store`, `ui`, `astro` or `testing`; add a file path to narrow it. Other scripts (`dev`, `docs:dev`, `storybook`, `test:e2e`, `test:e2e:integrations`, `bench`) are in the root `package.json`.
 
 ## Rules
 
 - Tests and dev servers run on TypeScript sources through the `@surgijs/source` export condition. Do not add aliases or `paths`; a new entry point needs only its `exports` entry with that condition.
 - `@surgijs/core` stays dependency-free and `sideEffects: false`: no imports from outside the package, no top-level side effects. CI fails on any entry in its `dependencies`.
-- Size budgets live in `packages/surgijs/scripts/bundle.mjs`. A change that grows a bundle needs a reason; when a limit must rise, set it tight to the measured size.
+- Size budgets live in `packages/surgijs/scripts/bundle.mjs`. A change that grows a bundle needs a reason; when a limit must rise, set it tight to the measured size. A limit that grows by more than 1% needs a `Size growth: <reason>` line in the PR description; CI (`tools/check-size-growth.mjs`) fails without it.
 - Compiler output must keep every dynamic expression as a direct binding and escape emitted HTML and attributes.
 - UI components: view in `<name>.view.tsx` (runs on the server too, so no DOM access during render), CSS in `<name>.styles.ts` without `<`, `>`, `&`, `"`, every visual value through a `--s-<component>-*` custom property defaulting to a `themes.css` token. A new component also gets unit and SSR tests, a story, and a docs page in `apps/docs/ui`.
 - After changing `defineComponent` calls or props interfaces in `packages/ui`, run `pnpm --filter @surgijs/ui generate`. It rewrites `custom-elements.json`, `src/react.ts` and `src/vue.ts`; do not edit them by hand.
@@ -43,7 +45,7 @@ Run all four before every commit. One package: `pnpm vitest run --project <name>
 
 ## Changesets
 
-A change to a published package (`@surgijs/core`, `@surgijs/compiler`, `@surgijs/store`, `@surgijs/ui`) comes with a file in `.changeset/` (`pnpm changeset`, or write the markdown by hand):
+A change to a published package (`@surgijs/core`, `@surgijs/compiler`, `@surgijs/store`, `@surgijs/ui`, `@surgijs/astro`, `@surgijs/testing`) comes with a file in `.changeset/` (`pnpm changeset`, or write the markdown by hand):
 
 ```md
 ---

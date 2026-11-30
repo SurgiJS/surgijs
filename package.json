@@ -17,6 +17,7 @@
     "storybook": "pnpm --filter @surgijs/storybook dev",
     "storybook:build": "pnpm --filter @surgijs/storybook build",
     "test:e2e": "pnpm build && pnpm storybook:build && pnpm --filter @surgijs/storybook test:e2e",
+    "test:e2e:integrations": "pnpm build && pnpm --filter @surgijs/e2e build:apps && pnpm --filter @surgijs/e2e build:fixtures && pnpm --filter @surgijs/e2e test",
     "test:e2e:update": "pnpm build && pnpm storybook:build && pnpm --filter @surgijs/storybook test:e2e:update",
     "bench": "pnpm --filter @surgijs/bench bench",
     "bench:store": "node packages/store/bench/run.mjs",

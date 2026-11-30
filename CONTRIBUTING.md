@@ -14,13 +14,14 @@ pnpm install
 | Command | What it does |
 | --- | --- |
 | `pnpm typecheck` | `tsc --noEmit` in every package, tests and examples included |
-| `pnpm test` | vitest for the compiler (node), the runtime and `@surgijs/ui` (happy-dom) |
+| `pnpm test` | vitest for the compiler (node), the runtime, `@surgijs/ui` and `@surgijs/testing` (happy-dom) |
 | `pnpm size` | gzip budgets for the runtime and the example apps |
 | `pnpm build` | tsup builds of every package in `packages/` |
 | `pnpm dev` | playground on Vite |
 | `pnpm docs:dev` | documentation site |
 | `pnpm storybook` | Storybook for `@surgijs/ui` |
 | `pnpm test:e2e` | builds, then runs Playwright in Docker: behavior, axe accessibility audits and SSR in Chromium, Firefox and WebKit, plus visual regression in Chromium |
+| `pnpm test:e2e:integrations` | builds, then drives the Astro and Next.js examples and Vue and Angular fixtures of `apps/e2e` in Chromium (run `pnpm --filter @surgijs/e2e exec playwright install chromium` once; CI job `integrations-e2e` repeats it for Astro 5, 6 and 7) |
 | `pnpm test:e2e:update` | the same, rewriting the screenshot baselines |
 | `node tools/check-min-core.mjs <ui\|store\|astro>` | builds and tests the package against the lowest published `@surgijs/core` its peer range allows (CI job `min-core`) |
 | `pnpm bench [ids...] [--rows N]` | benchmark in headless Chrome (`CHROME_PATH` overrides the binary) |
@@ -54,7 +55,7 @@ Both packages version together as a fixed group. Below 1.0, breaking changes bum
 
 ## Size budgets
 
-Budgets live in `packages/surgijs/scripts/bundle.mjs`. Raise a limit only when the behavior is correct and the extra bytes are necessary, and set the new limit tight to the measured size.
+Budgets live in `packages/surgijs/scripts/bundle.mjs`. Raise a limit only when the behavior is correct and the extra bytes are necessary, and set the new limit tight to the measured size. A limit that grows by more than 1% against `main` needs a `Size growth: <reason>` line in the pull request description; the `Size growth` workflow (`.github/workflows/size-growth.yml`) fails without it.
 
 ## UI components
 
