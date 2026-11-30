@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { deepEqual } from './equal';
-import type { StoreState } from './remote';
+import type { RemoteData, RemoteKeys, RemoteMeta, StoreState } from './remote';
 import { createSnapshot, getPath } from './snapshot';
 import type { Equals, Selector, Store } from './store';
 
@@ -122,4 +122,47 @@ export function useStore(a?: unknown, b?: unknown, c?: unknown): unknown {
     return useSnapshot(store);
   }
   return useSnapshot(useStoreFromContext());
+}
+
+type Status<D extends Record<string, unknown>, K extends RemoteKeys<D>> = RemoteMeta<RemoteData<D, K>>;
+
+/**
+ * `store.status(key)` as React state: `isPending`, `isError`, `isPreviousData`, … Re-renders on
+ * every status change and keeps the remote loaded while the component is mounted.
+ *
+ * ```tsx
+ * const status = useStatus(store, 'weather');
+ * return <p>{status.isPending ? 'Loading' : 'Ready'}</p>;
+ * ```
+ */
+export function useStatus<D extends Record<string, unknown>, K extends RemoteKeys<D>>(key: K): Status<D, K>;
+export function useStatus<D extends Record<string, unknown>, K extends RemoteKeys<D>>(store: Store<D>, key: K): Status<D, K>;
+export function useStatus(a: unknown, b?: unknown): unknown {
+  const contextStore = useContext(StoreCtx);
+  const explicit = typeof a === 'string' ? undefined : (a as Store<Record<string, unknown>>);
+  const store = explicit ?? contextStore;
+  const key = (typeof a === 'string' ? a : b) as string;
+  if (!store) throw new Error('@surgijs/store: useStatus() needs a store argument or <StoreProvider>');
+
+  const cache = useRef<{ store: typeof store; key: string; value: unknown } | null>(null);
+  const subscribe = useCallback(
+    (onChange: () => void) =>
+      store.subscribe(
+        () => store.status(key as never),
+        (value) => {
+          cache.current = { store, key, value };
+          onChange();
+        },
+        { equals: () => false },
+      ),
+    [store, key],
+  );
+  const getSnapshot = () => {
+    const hit = cache.current;
+    if (hit && hit.store === store && hit.key === key) return hit.value;
+    const value = store.status(key as never);
+    cache.current = { store, key, value };
+    return value;
+  };
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

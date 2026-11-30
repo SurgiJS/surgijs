@@ -384,4 +384,16 @@ function Profile() {
 </StoreProvider>;
 ```
 
+`useStatus(store, key)` returns `store.status(key)` (`isPending`, `isError`, `isPreviousData`, …) and re-renders on every status change. Inside `<StoreProvider>` the store argument can be omitted: `useStatus('weather')`. The remote stays loaded while the component is mounted.
+
+```tsx
+import { useStatus, useStore } from '@surgijs/store/react';
+
+function Weather() {
+  const { weather } = useStore(store);
+  const status = useStatus(store, 'weather');
+  return <p>{status.isPending ? 'Loading' : weather?.summary}</p>;
+}
+```
+
 More: [package README](https://github.com/SurgiJS/surgijs/tree/main/packages/store), benches via `pnpm bench:store`.

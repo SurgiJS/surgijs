@@ -5,8 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { createElement, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
-import { createStore, remote } from '@surgijs/store';
-import { StoreProvider, useStore } from '@surgijs/store/react';
+import { createStore, remote, type Store } from '@surgijs/store';
+import { StoreProvider, useStatus, useStore } from '@surgijs/store/react';
 
 function mount(ui: ReactNode) {
   const el = document.createElement('div');
@@ -72,6 +72,49 @@ describe('useStore snapshot', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(loads).toBe(1);
     expect(el.querySelector('[data-users]')?.getAttribute('data-users')).toBe('1');
+    unmount();
+  });
+});
+
+describe('useStatus', () => {
+  function makeStore() {
+    return createStore({
+      id: 1,
+      city: remote({
+        deps: (get) => [get.id],
+        fetch: async (get) => {
+          await new Promise((r) => setTimeout(r, 10));
+          return { name: `city-${get('id')}` };
+        },
+        retry: false,
+        gcTime: 0,
+      }),
+    });
+  }
+
+  it('follows the remote status and keeps it loaded while mounted', async () => {
+    const store = makeStore();
+    function View() {
+      const status = useStatus(store, 'city');
+      return createElement('span', { 'data-status': status.status });
+    }
+    const { el, unmount } = mount(createElement(View));
+    expect(el.querySelector('span')?.getAttribute('data-status')).toBe('pending');
+    await vi.waitFor(() => expect(el.querySelector('span')?.getAttribute('data-status')).toBe('success'));
+    expect(store.status('city').isActive).toBe(true);
+    unmount();
+    expect(store.status('city').isActive).toBe(false);
+  });
+
+  it('reads the store from StoreProvider when called with a key', async () => {
+    const store = makeStore();
+    type StoreDef = typeof store extends Store<infer D> ? D : never;
+    function View() {
+      const status = useStatus<StoreDef, 'city'>('city');
+      return createElement('span', { 'data-status': status.status });
+    }
+    const { el, unmount } = mount(createElement(StoreProvider, { store: store as never }, createElement(View)));
+    await vi.waitFor(() => expect(el.querySelector('span')?.getAttribute('data-status')).toBe('success'));
     unmount();
   });
 });
