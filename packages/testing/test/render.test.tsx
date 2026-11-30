@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { defineComponent, onCleanup, useState, type ReactiveProps } from '@surgijs/core';
+import { createSignal, defineComponent, flush, onCleanup, Show, useState, type ReactiveProps } from '@surgijs/core';
 import { cleanup, fireEvent, installDomStubs, render, settle } from '../src/index';
 
 const Counter = (props: ReactiveProps<{ label?: string }>) => {
@@ -61,6 +61,25 @@ describe('render', () => {
     expect(document.body.querySelectorAll('b')).toHaveLength(1);
     cleanup();
     expect(document.body.children).toHaveLength(0);
+  });
+
+  it('mounts a getter returned by a function view and follows its changes', () => {
+    const [shown, setShown] = createSignal(false);
+    const builds = vi.fn();
+    const view = render(() => {
+      builds();
+      return <Show when={shown()}>{() => <p>shown</p>}</Show>;
+    });
+    expect(view.query('p')).toBeNull();
+    setShown(true);
+    flush();
+    expect(view.query('p')).not.toBeNull();
+    setShown(false);
+    flush();
+    expect(view.query('p')).toBeNull();
+    expect(builds).toHaveBeenCalledOnce();
+    view.unmount();
+    expect(document.body.querySelectorAll('p')).toHaveLength(0);
   });
 
   it('disposes the owner of a function view on unmount', () => {

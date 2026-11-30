@@ -1,4 +1,5 @@
 import { createRoot, flush, type JSX } from '@surgijs/core';
+import { insert } from '@surgijs/core/internal';
 
 /** What `render` mounts: a tag name or an HTML string, or the result of JSX (a node, or a function returning one). */
 export type Renderable = JSX.Element;
@@ -47,17 +48,10 @@ function textOf(node: Node): string {
   return out;
 }
 
-function nodesOf(value: unknown): Node[] {
-  if (typeof value === 'function') return nodesOf(value());
-  if (Array.isArray(value)) return value.flatMap(nodesOf);
-  if (value instanceof DocumentFragment) return [...value.childNodes];
-  if (value instanceof Node) return [value];
-  if (value == null || typeof value === 'boolean') return [];
-  return [document.createTextNode(String(value))];
-}
-
-function build(ui: Renderable, props: Record<string, unknown> | undefined): Node[] {
-  if (typeof ui !== 'string') return nodesOf(ui);
+/** Calls a function view once, untracked, so a view that reads signals is not rebuilt; a getter it returns is mounted reactively. */
+function make(ui: Renderable, props: Record<string, unknown> | undefined): unknown {
+  if (typeof ui === 'function') return ui();
+  if (typeof ui !== 'string') return ui;
   if (ui.includes('<')) {
     const t = document.createElement('template');
     t.innerHTML = ui;
@@ -70,7 +64,7 @@ function build(ui: Renderable, props: Record<string, unknown> | undefined): Node
     else if (v === true) el.setAttribute(k, '');
     else if (v !== false && v != null) el.setAttribute(k, String(v));
   }
-  return [el];
+  return el;
 }
 
 /**
@@ -79,22 +73,28 @@ function build(ui: Renderable, props: Record<string, unknown> | undefined): Node
  */
 export function render<E extends Element = Element>(ui: Renderable, { props, container: given }: RenderOptions = {}): RenderResult<E> {
   const container = given ?? document.body.appendChild(document.createElement('div'));
+  const start = document.createComment('');
+  const end = document.createComment('');
+  container.append(start, end);
   let dispose = (): void => {};
-  let nodes: Node[] = [];
   const teardown = (): void => {
     try {
       dispose();
     } finally {
-      for (const n of nodes) n.parentNode?.removeChild(n);
+      for (let n: ChildNode | null = start; n; ) {
+        const next: ChildNode | null = n.nextSibling;
+        n.remove();
+        if (n === end) break;
+        n = next;
+      }
       if (!given) container.remove();
     }
   };
   try {
-    nodes = createRoot((d) => {
+    createRoot((d) => {
       dispose = d;
-      return build(ui, props);
+      insert(container, make(ui, props), end);
     });
-    container.append(...nodes);
     flush();
   } catch (error) {
     try {
