@@ -39,6 +39,8 @@ jobs:
     # The Astro and Next.js examples and Vue and Angular fixtures in a real browser. Astro runs on
     # every major the peer range of @surgijs/astro admits.
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble
       options: --ipc=host
