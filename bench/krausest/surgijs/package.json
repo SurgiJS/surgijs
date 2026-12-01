@@ -1,10 +1,10 @@
 {
   "name": "js-framework-benchmark-surgijs",
-  "version": "0.3.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "js-framework-benchmark": {
-    "frameworkVersion": "0.3.0",
+    "frameworkVersion": "0.8.0",
     "frameworkHomeURL": "https://surgijs.github.io/surgijs/",
     "language": "TypeScript",
     "repoURL": "https://github.com/SurgiJS/surgijs"
