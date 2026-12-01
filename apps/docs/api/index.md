@@ -1,5 +1,7 @@
 # @surgijs/core
 
+Other packages: [@surgijs/compiler](./compiler), [@surgijs/store](./store), [@surgijs/testing](./testing), [@surgijs/astro](./astro) and [@surgijs/ui](/ui/).
+
 ## Reactivity
 
 | Export | Signature |
