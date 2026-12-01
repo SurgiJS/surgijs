@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { deepEqual } from './equal';
-import type { StoreState } from './remote';
+import type { RemoteData, RemoteKeys, RemoteMeta, StoreState } from './remote';
 import { createSnapshot, getPath } from './snapshot';
 import type { Equals, Selector, Store } from './store';
 
@@ -122,4 +122,66 @@ export function useStore(a?: unknown, b?: unknown, c?: unknown): unknown {
     return useSnapshot(store);
   }
   return useSnapshot(useStoreFromContext());
+}
+
+type Status<D extends Record<string, unknown>, K extends RemoteKeys<D>> = RemoteMeta<RemoteData<D, K>>;
+
+/**
+ * `store.status(key)` as React state: `isPending`, `isError`, `isPreviousData`, … Re-renders on
+ * every status change and keeps the remote loaded while the component is mounted.
+ *
+ * ```tsx
+ * const status = useStatus(store, 'weather');
+ * return <p>{status.isPending ? 'Loading' : 'Ready'}</p>;
+ * ```
+ */
+export function useStatus<D extends Record<string, unknown>, K extends RemoteKeys<D>>(store: Store<D>, key: K): Status<D, K>;
+export function useStatus<D extends Record<string, unknown>, K extends RemoteKeys<D>>(key: K): Status<D, K>;
+export function useStatus(key: string): RemoteMeta<unknown>;
+export function useStatus(a: unknown, b?: unknown): unknown {
+  const contextStore = useContext(StoreCtx);
+  const explicit = typeof a === 'string' ? undefined : (a as Store<Record<string, unknown>>);
+  const store = explicit ?? contextStore;
+  const key = (typeof a === 'string' ? a : b) as string;
+  if (!store) throw new Error('@surgijs/store: useStatus() needs a store argument or <StoreProvider>');
+
+  const cache = useRef<{ store: typeof store; key: string; value: unknown } | null>(null);
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const stop = store.subscribe(
+        () => store.status(key as never),
+        (value) => {
+          cache.current = { store, key, value };
+          onChange();
+        },
+        { equals: () => false },
+      );
+      // Subscribing retains the remote (`isActive`) without notifying, so the render's snapshot may be stale.
+      const fresh = store.status(key as never);
+      const hit = cache.current;
+      if (!hit || hit.store !== store || hit.key !== key || !sameStatus(hit.value, fresh)) {
+        cache.current = { store, key, value: fresh };
+        onChange();
+      }
+      return stop;
+    },
+    [store, key],
+  );
+  const getSnapshot = () => {
+    const hit = cache.current;
+    if (hit && hit.store === store && hit.key === key) return hit.value;
+    const value = store.status(key as never);
+    cache.current = { store, key, value };
+    return value;
+  };
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+/** Shallow comparison that ignores `age`, which advances with the clock. */
+function sameStatus(a: unknown, b: unknown): boolean {
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = Object.keys(x);
+  if (keys.length !== Object.keys(y).length) return false;
+  return keys.every((k) => k === 'age' || Object.is(x[k], y[k]));
 }

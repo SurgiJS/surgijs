@@ -80,6 +80,8 @@ function Profile() {
 }
 ```
 
+`useStatus(store, key)` is the React counterpart of `fromStatus`: it returns the remote's status and re-renders when it changes.
+
 ## Vue, Svelte, Angular
 
 ```ts
@@ -106,7 +108,7 @@ const city = fromStore(store, (s) => s.city);
 | `action` / `store.write` | jotai-style local writers |
 | `mutation` | create/update/delete + status |
 | `derived` | cached selector |
-| `useStore` / `StoreProvider` | React |
+| `useStore` / `useStatus` / `StoreProvider` | React |
 
 With the Redux DevTools extension installed, each store shows up as **SurgiJS**. No import and no `connect()` call.
 
