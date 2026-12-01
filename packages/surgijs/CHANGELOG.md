@@ -1,5 +1,25 @@
 # @surgijs/core
 
+## 0.8.0
+
+### Minor Changes
+
+- [#45](https://github.com/SurgiJS/surgijs/pull/45) [`6664578`](https://github.com/SurgiJS/surgijs/commit/6664578cb4cc1411408ae93ef7557e97a72da01a) Thanks [@banzalik](https://github.com/banzalik)! - `@surgijs/astro` is an Astro integration that renders `defineComponent` components to declarative shadow DOM and hydrates them in islands. To support it, the Vite plugin takes `generate: 'auto'` (server output in Vite's SSR graph, DOM output elsewhere), and `defineComponent` without a DOM returns a class that carries its tag, render function, schema and options.
+
+- [#42](https://github.com/SurgiJS/surgijs/pull/42) [`e312701`](https://github.com/SurgiJS/surgijs/commit/e312701a04a6e3569883c32d8457fe25c28e4a28) Thanks [@banzalik](https://github.com/banzalik)! - Development builds print `console.warn` messages for five silent mistakes: a tag already defined by another copy of the library, a signal written inside `createMemo` or a binding, `For` over objects without `by`, a prop read in the component body outside a reactive context, and an effect that keeps rescheduling itself. The checks ship in a separate development build that the `development` export condition selects (Vite and webpack set it in development). The default build has no checks and no reference to `process`, so it still runs unbundled from a CDN, an import map, Node or Deno.
+
+- [#38](https://github.com/SurgiJS/surgijs/pull/38) [`84325cb`](https://github.com/SurgiJS/surgijs/commit/84325cb77e8ee8a1c35b37b25a359f29de2db1b3) Thanks [@banzalik](https://github.com/banzalik)! - `useReducer(reducer, init)` returns `[state, dispatch]`: each `dispatch(action)` stores `reducer(state, action)`. The compiler reads `state` as a value inside JSX, like `useState`. The hook is built on `useState`, so an app that does not call it leaves it out of the bundle.
+
+### Patch Changes
+
+- [#51](https://github.com/SurgiJS/surgijs/pull/51) [`3a78f9e`](https://github.com/SurgiJS/surgijs/commit/3a78f9e701d7a98b88fc53c36d50eff066dd296a) Thanks [@banzalik](https://github.com/banzalik)! - A light DOM component (`shadow: false`) keeps the children it is given when hydration is on. In Astro, such a component keeps its children in the server markup, a precompiled package such as `@surgijs/ui` no longer fails the server render, kebab-case attributes set the camelCase props they stand for, `<ClientRouter />` navigation expands declarative shadow roots, and an island applies props that change after it hydrated.
+
+- [#50](https://github.com/SurgiJS/surgijs/pull/50) [`665bf11`](https://github.com/SurgiJS/surgijs/commit/665bf110e6ebbfcd39621169b60e3f4a6b65f92e) Thanks [@banzalik](https://github.com/banzalik)! - Development builds no longer report a signal write inside a memo for writes in `onCleanup` when `Show`, `Switch` or a `For` row disposes, or for props and attributes that JSX sets on custom elements it creates inside `createMemo` or `useMemo`. Cleanups now run untracked, so a read in a cleanup no longer subscribes the computation that disposes. The `For` warning about keying by identity prints once per page instead of once per `For`.
+
+- [#53](https://github.com/SurgiJS/surgijs/pull/53) [`92bc03d`](https://github.com/SurgiJS/surgijs/commit/92bc03d2a11d9ce543bc7a0d5b8044bc19aedb36) Thanks [@banzalik](https://github.com/banzalik)! - In development, a refused `surgijs` Trusted Types policy logs a warning that names the `trusted-types` directive and `'allow-duplicates'`, in place of leaving only the browser's `TypeError` from `innerHTML`.
+
+- [#36](https://github.com/SurgiJS/surgijs/pull/36) [`1d196b6`](https://github.com/SurgiJS/surgijs/commit/1d196b6eb87a8f2f76c8dc76fff7b2c16e8dc042) Thanks [@banzalik](https://github.com/banzalik)! - Template markup is now parsed through a `surgijs` Trusted Types policy, so SurgiJS works under `require-trusted-types-for 'script'`. Add `surgijs` to the CSP `trusted-types` directive, with `'allow-duplicates'` when the page loads more than one copy of the runtime. The policy stays private to the runtime module. Without the Trusted Types API the markup is assigned as a plain string, as before.
+
 ## 0.7.0
 
 ### Minor Changes
