@@ -1,5 +1,19 @@
 # @surgijs/store
 
+## 0.4.0
+
+### Minor Changes
+
+- [#40](https://github.com/SurgiJS/surgijs/pull/40) [`eb102fe`](https://github.com/SurgiJS/surgijs/commit/eb102fe4e1d799e11b4eed400704efd7e124e5af) Thanks [@banzalik](https://github.com/banzalik)! - Adds `fromStore` and `fromStatus` adapters for Vue (`@surgijs/store/vue`, refs), Svelte (`@surgijs/store/svelte`, store contract without importing `svelte`) and Angular (`@surgijs/store/angular`, signals that end with `DestroyRef`), alongside the existing React and SurgiJS entries.
+
+- [#54](https://github.com/SurgiJS/surgijs/pull/54) [`69eb81e`](https://github.com/SurgiJS/surgijs/commit/69eb81e53a0b5497380ca386e3650671f4c596db) Thanks [@banzalik](https://github.com/banzalik)! - `@surgijs/store/react` exports `useStatus(store, key)`, the React counterpart of `fromStatus` in the Vue, Svelte, Angular and SurgiJS adapters. It returns the remote's `status()` and keeps the remote loaded while the component is mounted.
+
+- [#52](https://github.com/SurgiJS/surgijs/pull/52) [`e841f09`](https://github.com/SurgiJS/surgijs/commit/e841f09a54e02d4be498cee18eabf3efd877a873) Thanks [@banzalik](https://github.com/banzalik)! - Vue `fromStore` and `fromStatus` throw outside an effect scope instead of leaving a subscription that never ends; `{ scope }` binds them to a scope created elsewhere, and `fromStore` takes `{ equals }` instead of a positional comparison function. The Angular adapter needs Angular 19 or newer (the peer range is `>=19.0.0`): earlier versions throw NG0600 when the store changes inside an `effect`.
+
+### Patch Changes
+
+- [#49](https://github.com/SurgiJS/surgijs/pull/49) [`24003d0`](https://github.com/SurgiJS/surgijs/commit/24003d07d685c7b2829f5aa44c10fefff44c95da) Thanks [@banzalik](https://github.com/banzalik)! - `store.subscribe` registers the subscription before it starts loading the remotes the selector reads. A load that changes state right away (status turns pending, a synchronous fetch settles) now reaches the new subscriber. Before, the Vue and Angular adapters started from the stale value: `fromStatus` showed `isPending: false` during the first load, and `fromStore` stayed `undefined` after a synchronous fetch.
+
 ## 0.3.0
 
 ### Minor Changes

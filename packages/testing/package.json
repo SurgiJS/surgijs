@@ -1,6 +1,6 @@
 {
   "name": "@surgijs/testing",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Test helpers for SurgiJS components: render, flush, fireEvent and stubs for browser APIs that happy-dom lacks.",
   "license": "MIT",
   "type": "module",
