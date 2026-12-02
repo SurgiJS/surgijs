@@ -64,7 +64,7 @@ Compiled JSX imports these helpers from `@surgijs/core/internal`, so `@surgijs/c
 | `delegate(events)`, `delegateRoot(root)`, `undelegateRoot(root)` | event delegation |
 | `createComponent(fn, props)` | calls a component untracked |
 | `toNodes(value)` | resolves a value to a node list |
-| `diff(parent, a, b)` | keyed reconciliation of two node lists |
+| `diff(parent, a, b, own?)` | keyed reconciliation of two node lists; `own` marks `a` as every child of `parent`, so a full replacement clears it in one write |
 
 ## @surgijs/core/server
 

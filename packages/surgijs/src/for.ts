@@ -30,18 +30,12 @@ export function For<T>(props: ForProps<T>): JSX.Element {
   const render = props.children;
   const by = props.by;
   const indexed = render.length > 1;
-  let rows = new Map<unknown, Row>();
-  let dupes: Row[] = [];
-
-  const clearDupes = () => {
-    for (let i = 0; i < dupes.length; i++) cleanup(dupes[i]!);
-    dupes = [];
-  };
+  let keys: unknown[] = [];
+  let rows: Row[] = [];
 
   onCleanup(() => {
-    clearDupes();
-    for (const row of rows.values()) cleanup(row);
-    rows.clear();
+    rows.forEach(cleanup);
+    keys = rows = [];
   });
 
   const fill = (row: Row, item: T, index: number): void => {
@@ -56,12 +50,52 @@ export function For<T>(props: ForProps<T>): JSX.Element {
     return row;
   };
 
+  /**
+   * Keys at the end (shifted or not) and keys that kept their index take their rows without
+   * lookups; only the remaining keys go through a map. Rows left unmatched dispose. When a row
+   * render throws, the rows made in this pass dispose and the previous list stays.
+   */
+  const reconcile = (items: readonly T[], next: unknown[], owner: OwnerNode | null): Row[] => {
+    const prev = keys;
+    const old = rows;
+    const out: Row[] = new Array(next.length);
+    const made: Row[] = [];
+    let end = old.length;
+    let last = next.length;
+    let moved: Map<unknown, Row> | undefined;
+    try {
+      while (end && last && prev[end - 1] === next[last - 1]) {
+        const row = (out[--last] = old[--end]!);
+        if (row.i && end !== last) row.i(last);
+      }
+      for (let i = 0; i < end; i++) {
+        if (i < last && prev[i] === next[i]) out[i] = old[i]!;
+        else if (last) {
+          const dupe = (moved ||= new Map()).get(prev[i]);
+          if (dupe) cleanup(dupe);
+          moved.set(prev[i], old[i]!);
+        } else cleanup(old[i]!);
+      }
+      for (let i = 0; i < last; i++) {
+        if (out[i]) continue;
+        const row = moved && moved.get(next[i]);
+        if (row) {
+          moved!.delete(next[i]);
+          if (row.i) row.i(i);
+          out[i] = row;
+        } else made.push((out[i] = make(items[i]!, i, owner)));
+      }
+    } catch (err) {
+      made.forEach(cleanup);
+      throw err;
+    }
+    moved?.forEach(cleanup);
+    return out;
+  };
+
   return createMemo(() => {
-    clearDupes();
     const each = props.each;
     const items = (typeof each === 'function' ? each() : each) || [];
-    const next = new Map<unknown, Row>();
-    const out: JSX.Element[] = new Array(items.length);
     const owner = getOwner();
     if (process.env.NODE_ENV !== 'production' && !by && !warnedIdentity) {
       const first = items[0];
@@ -73,28 +107,10 @@ export function For<T>(props: ForProps<T>): JSX.Element {
         );
       }
     }
-    untrack(() => {
-      try {
-        for (let i = 0; i < items.length; i++) {
-          const item = items[i]!;
-          const key = by ? by(item, i) : item;
-          let row = rows.get(key);
-          if (row) {
-            rows.delete(key);
-            if (row.i) row.i(i);
-          } else row = make(item, i, owner);
-          const prev = next.get(key);
-          if (prev) dupes.push(prev);
-          next.set(key, row);
-          out[i] = row.v;
-        }
-      } catch (err) {
-        for (const [key, row] of next) rows.set(key, row);
-        throw err;
-      }
-    });
-    for (const row of rows.values()) cleanup(row);
-    rows = next;
-    return out;
+    const next = by ? items.map(by) : items.slice();
+    const out = untrack(() => reconcile(items, next, owner));
+    keys = next;
+    rows = out;
+    return out.map((row) => row.v);
   }) as unknown as JSX.Element;
 }

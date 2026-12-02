@@ -352,6 +352,103 @@ describe('For', () => {
     expect(runs).toBe(before);
   });
 
+  it('replaces every row of a list that owns its parent', () => {
+    const [list, setList] = useState(['a', 'b', 'c']);
+    const host = mount(() => (
+      <ul>
+        <For each={list()}>{(s: string) => <li>{s}</li>}</For>
+      </ul>
+    ));
+    const ul = host.firstChild as HTMLElement;
+    const before = Array.from(ul.children);
+    setList(['x', 'y']);
+    flush();
+    expect(ul.textContent).toBe('xy');
+    expect(Array.from(ul.children).some((li) => before.includes(li))).toBe(false);
+    setList(['y', 'z', 'x']);
+    flush();
+    expect(ul.textContent).toBe('yzx');
+  });
+
+  it('shifts indexes of the rows kept at the end', () => {
+    const [list, setList] = useState(['b', 'c']);
+    const disposed: string[] = [];
+    const host = mount(() => (
+      <ul>
+        <For each={list()}>
+          {(s: string, index: () => number) => {
+            onCleanup(() => disposed.push(s));
+            return (
+              <li>
+                {s}
+                {index}
+              </li>
+            );
+          }}
+        </For>
+      </ul>
+    ));
+    const ul = host.firstChild as HTMLElement;
+    const [lb, lc] = Array.from(ul.children);
+    setList(['a', 'b', 'c']);
+    flush();
+    expect(ul.textContent).toBe('a0b1c2');
+    expect(Array.from(ul.children).slice(1)).toEqual([lb, lc]);
+    setList(['b', 'c']);
+    flush();
+    expect(ul.textContent).toBe('b0c1');
+    expect(Array.from(ul.children)).toEqual([lb, lc]);
+    expect(disposed).toEqual(['a']);
+  });
+
+  it('disposes rows of duplicate keys once they leave', () => {
+    const [list, setList] = useState(['a', 'a', 'b']);
+    const disposed: string[] = [];
+    const host = mount(() => (
+      <ul>
+        <For each={list()}>
+          {(s: string) => {
+            onCleanup(() => disposed.push(s));
+            return <li>{s}</li>;
+          }}
+        </For>
+      </ul>
+    ));
+    setList(['b', 'a', 'a']);
+    flush();
+    expect(host.textContent).toBe('baa');
+    setList(['c']);
+    flush();
+    expect(host.textContent).toBe('c');
+    expect(disposed.sort()).toEqual(['a', 'a', 'b']);
+  });
+
+  it('disposes the rows it made before a row render throws', async () => {
+    const [items, setItems] = createSignal([1, 2]);
+    const [n, setN] = createSignal(0);
+    let runs = 0;
+    mount(() => (
+      <div>
+        <ErrorBoundary fallback={<b>err</b>}>
+          <For each={items()}>
+            {(i: number) => {
+              if (i === 99) throw new Error('bad row');
+              createRenderEffect(() => (n(), runs++));
+              return <span>{i}</span>;
+            }}
+          </For>
+        </ErrorBoundary>
+      </div>
+    ));
+    setItems([3, 4, 99]);
+    flush();
+    await tick();
+    const before = runs;
+    setN(1);
+    flush();
+    expect(runs).toBe(before);
+  });
+
   it('keys rows with by', () => {
     interface Row {
       id: number;
