@@ -41,6 +41,9 @@ export {
 export {
   createStore,
   type CreateStoreOptions,
+  type DehydrateOptions,
+  type HydrateOptions,
+  type StoreSnapshot,
   type Equals,
   type Listener,
   type Selector,
