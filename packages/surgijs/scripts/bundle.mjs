@@ -61,4 +61,10 @@ export const CASES = [
   },
   { name: 'counter app (compiled)', entry: "export * from '../../apps/playground/src/counter.tsx';", limit: 4332 },
   { name: 'dropdown app (compiled)', entry: "export * from '../../apps/playground/src/dropdown.tsx';", limit: 6182 },
+  { name: 'router (export *)', entry: "export * from '../router/src/index.ts';", limit: 8627 },
+  {
+    name: 'router + core adapter',
+    entry: "export * from '../router/src/index.ts'; export * from '../router/src/core.ts';",
+    limit: 11262,
+  },
 ];
