@@ -166,3 +166,41 @@ describe('link interception', () => {
     r.destroy();
   });
 });
+
+describe('review regressions', () => {
+  const click = (el: Element) => {
+    const e = new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, button: 0 });
+    let handled = false;
+    window.addEventListener('click', (ev) => ((handled = ev.defaultPrevented), ev.preventDefault()), { once: true });
+    el.dispatchEvent(e);
+    return handled;
+  };
+
+  it('leaves an anchor without href alone', () => {
+    const r = createRouter({ routes, history: slashHistory() });
+    document.body.innerHTML = '<a id="n">no link</a>';
+    expect(click(document.getElementById('n')!)).toBe(false);
+    r.destroy();
+  });
+
+  it('a foreign hash under a prefix does not move the router', async () => {
+    history.replaceState(null, '', '/#!/a');
+    const r = createRouter({ routes, history: hashHistory({ prefix: '#!' }) });
+    expect(r.get().path).toBe('/a');
+    history.pushState(null, '', '/#section');
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    await tick();
+    expect(r.get().path).toBe('/a');
+    r.destroy();
+  });
+
+  it('a foreign hash beside a key does not move the router', async () => {
+    history.replaceState(null, '', '/#app=%2Fb');
+    const r = createRouter({ routes, history: hashHistory({ key: 'app' }) });
+    history.pushState(null, '', '/#section');
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    await tick();
+    expect(r.get().path).toBe('/b');
+    r.destroy();
+  });
+});
