@@ -6,6 +6,7 @@
 | --- | --- |
 | `createSignal` | `(value?) => [get, set]`; `set(v)` or `set(prev => next)` |
 | `createMemo` | `(fn, init?) => get`; lazy, cached until a source changes |
+| `createSelector` | `(source) => is`; `is(key)` is `source() === key`, and a change of `source` re-runs only the readers of the previous and the next key |
 | `createRenderEffect` | `(fn, init?)`; runs now and on changes, before effects |
 | `createEffect` | `(fn, init?)`; runs on the next flush, after render effects |
 | `createRoot` | `(fn: (dispose) => T, owner?) => T` |

@@ -4,6 +4,7 @@ export {
   createMemo,
   createRenderEffect,
   createRoot,
+  createSelector,
   createSignal,
   deferMount,
   flush,

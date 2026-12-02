@@ -426,6 +426,44 @@ export function createMemo<T>(fn: (prev: T | undefined) => T, init?: T): Accesso
   };
 }
 
+/**
+ * Returns `is(key)`, true while `source()` equals `key` (`===`). Each key has its own subscribers,
+ * so a change of `source` re-runs only the readers of the previous and the next key: a list where
+ * every row reads `is(row.id)` updates two rows per change instead of all of them.
+ */
+export function createSelector<T>(source: Accessor<T>): (key: T) => boolean {
+  const keys = new Map<T, Source>();
+  const ping = (key: T) => keys.has(key) && notify(keys.get(key)!);
+  let limit = 64;
+  const c = new Comp(
+    (prev: T) => {
+      const v = source();
+      if (prev !== v) ping(prev), ping(v);
+      return v;
+    },
+    undefined,
+    0,
+  );
+  c.run();
+  return (key: T) => {
+    if (c.st > 0) c.run();
+    if (Listener || Collect) {
+      let s = keys.get(key);
+      if (!s) keys.set(key, (s = { v: undefined, o: null }));
+      // Unobserved keys drop on a microtask: a reader links its sources only after it returns.
+      if (keys.size > limit) {
+        limit = Infinity;
+        queueMicrotask(() => {
+          keys.forEach((x, k) => x.o || keys.delete(k));
+          limit = keys.size * 2 + 64;
+        });
+      }
+      track(s);
+    }
+    return c.v === key;
+  };
+}
+
 /** Runs `fn` now and again, before effects, whenever a dependency changes. */
 export function createRenderEffect<T>(fn: (prev: T | undefined) => T, init?: T): void {
   new Comp(fn, init, 1).run();

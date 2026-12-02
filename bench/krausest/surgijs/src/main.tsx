@@ -1,4 +1,4 @@
-import { For, createRoot, createSignal, type Accessor, type Setter } from '@surgijs/core';
+import { For, createRoot, createSelector, createSignal, type Accessor, type Setter } from '@surgijs/core';
 import { insert } from '@surgijs/core/internal';
 
 const adjectives = [
@@ -30,6 +30,7 @@ const buildData = (count: number): Item[] => {
 
 const [items, setItems] = createSignal<Item[]>([]);
 const [selected, setSelected] = createSignal<number | undefined>(undefined);
+const isSelected = createSelector(selected);
 
 const run = () => {
   setItems(buildData(1000));
@@ -61,7 +62,7 @@ const swapRows = () => {
 const remove = (row: Item) => setItems(items().filter((r) => r !== row));
 
 const Row = (row: Item) => (
-  <tr class={selected() === row.id ? 'danger' : ''}>
+  <tr class={isSelected(row.id) ? 'danger' : ''}>
     <td class="col-md-1">{row.id}</td>
     <td class="col-md-4">
       <a onClick={() => setSelected(row.id)}>{row.label}</a>

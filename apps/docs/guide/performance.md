@@ -62,9 +62,9 @@ Each case uses the keyed-list pattern that the framework documents for this job,
 
 | Bundle | min + gzip |
 | --- | ---: |
-| full runtime (`export *`) | 6.9 KB |
+| full runtime (`export *`) | 7.1 KB |
 | useState only | 0.6 KB |
-| counter app (compiled) | 4.3 KB |
-| dropdown app (compiled) | 6.2 KB |
+| counter app (compiled) | 4.4 KB |
+| dropdown app (compiled) | 6.3 KB |
 
 `pnpm size` checks these on every pull request.
