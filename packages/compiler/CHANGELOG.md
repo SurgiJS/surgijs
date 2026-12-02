@@ -1,5 +1,11 @@
 # @surgijs/compiler
 
+## 0.9.0
+
+### Minor Changes
+
+- [#58](https://github.com/SurgiJS/surgijs/pull/58) [`e73a6d6`](https://github.com/SurgiJS/surgijs/commit/e73a6d6d5e2cff346b539475be3287700f821302) Thanks [@banzalik](https://github.com/banzalik)! - Add `createSelector(source)`. It returns `is(key)`, which is `source() === key`, with subscribers per key: when `source` changes, only the readers of the previous and the next key re-run, so a selection in a list of `n` rows updates two rows instead of `n`. The compiler passes a getter given to `createSelector` without reading it.
+
 ## 0.8.0
 
 ### Minor Changes

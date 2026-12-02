@@ -1,6 +1,6 @@
 {
   "name": "@surgijs/router",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Small framework-agnostic router: typed params and query, loaders, guards, slash/hash/memory history, SSR with hydration and first-class @surgijs/store integration. Adapters for React, Vue, Svelte, Angular and SurgiJS.",
   "license": "MIT",
   "type": "module",
