@@ -47,6 +47,14 @@
 
 Properties reflect to attributes, so `el.variant = 'danger'` and `variant="danger"` are the same.
 
+## Events
+
+`<s-button>` fires no custom events. Listen to the native `click`, which bubbles from the host as it does from a `<button>`. A `disabled` or `loading` button does not emit it. Activation by keyboard (`Enter`, `Space`) produces the same `click`.
+
+```ts
+document.querySelector('s-button')!.addEventListener('click', save);
+```
+
 ## Slots and parts
 
 | Slot | Content |

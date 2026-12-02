@@ -23,3 +23,16 @@ features:
   - title: SSR with declarative shadow DOM
     details: The compiler emits string concatenation for the server and the client adopts existing nodes on hydration.
 ---
+
+## Packages
+
+| Package | Purpose | Guide | Reference |
+| --- | --- | --- | --- |
+| `@surgijs/core` | Signals, hooks, `defineComponent`, control flow, SSR and hydration | [Reactivity](/guide/reactivity), [Components](/guide/components) | [API](/api/) |
+| `@surgijs/compiler` | JSX compiler for Vite and esbuild | [JSX to DOM](/guide/jsx) | [API](/api/compiler) |
+| `@surgijs/store` | State, remote data, URL sync | [Store](/guide/store), [Routing](/guide/routing) | [API](/api/store) |
+| `@surgijs/testing` | Vitest helpers: `render`, `fireEvent`, DOM stubs | [Testing](/guide/testing) | [API](/api/testing) |
+| `@surgijs/astro` | Astro integration with SSR and islands | [Astro](/guide/astro) | [API](/api/astro) |
+| `@surgijs/ui` | Accessible web components | [UI components](/ui/) | [Button](/ui/button) |
+
+There is no separate router package: see [Routing](/guide/routing) for Astro, Next.js and single-page apps.

@@ -20,6 +20,41 @@ export default defineConfig({
 
 The setup file installs the stubs described [below](#browser-api-stubs) and unmounts every view after each test. Without it, call `installDomStubs()` and `cleanup()` yourself.
 
+## A complete test
+
+```tsx
+// counter.test.tsx
+import { describe, expect, it } from 'vitest';
+import { defineComponent, useState, type ReactiveProps } from '@surgijs/core';
+import { fireEvent, render } from '@surgijs/testing';
+
+const Counter = (props: ReactiveProps<{ label?: string }>) => {
+  const [count, setCount] = useState(0);
+  return (
+    <div>
+      <b>{props.label}</b>
+      <button onClick={() => setCount((n) => n + 1)}>Add</button>
+      <i>{count}</i>
+    </div>
+  );
+};
+defineComponent('my-counter', Counter, { label: String });
+
+describe('my-counter', () => {
+  it('counts clicks', () => {
+    const view = render('my-counter', { props: { label: 'Hits' } });
+    fireEvent.click(view.get('button'));
+    fireEvent.click(view.get('button'));
+    expect(view.get('i').textContent).toBe('2');
+    expect(view.text()).toBe('HitsAdd2');
+  });
+});
+```
+
+`view.get('button')` finds the button inside the element's shadow root. `fireEvent.click` flushes, so the next line sees the updated DOM. With the setup file, the view is unmounted after the test.
+
+Other guides that include tests: [routing](./routing#testing-routes) and the [store](./store), which needs no DOM: create the store, call `set` or `refetch` and assert on `store.get()` and `store.status(key)`.
+
 ## render
 
 `render(ui, options?)` mounts `ui` in a new `<div>` in `document.body`, flushes, and returns the view.
