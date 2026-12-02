@@ -1,5 +1,11 @@
 # @surgijs/store
 
+## 0.5.0
+
+### Minor Changes
+
+- [#57](https://github.com/SurgiJS/surgijs/pull/57) [`9b064bf`](https://github.com/SurgiJS/surgijs/commit/9b064bf3c466d18f4da04710bace848f002ecf78) Thanks [@banzalik](https://github.com/banzalik)! - Add `store.dehydrate()` and `store.hydrate()`: a server sends its loaded remotes to the browser, which counts them as fresh for `freshFor` milliseconds so mounting does not fetch them again.
+
 ## 0.4.0
 
 ### Minor Changes
