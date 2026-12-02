@@ -79,6 +79,16 @@ reviews:
           into templates. Flag escaping / XSS issues in emitted HTML and attributes.
         - Check source map correctness and that generated code stays valid for SSR and
           client builds.
+    - path: "packages/router/src/**"
+      instructions: |
+        Router core and adapters. The core (`index`, `router`, `routes`, `path`, `schema`,
+        `history`, `links`) has no UI or store import: the store is reached through `StoreLike`.
+        - Navigation is a generator pipeline: check that every stale navigation returns before it
+          writes state, history or the store, and that retained remotes are released on every exit.
+        - Check that URLs and values from the address bar are decoded safely and never reach
+          `innerHTML`; `serializeSnapshot` must keep `<` escaped.
+        - Adapters stay thin: subscription ends with the framework's owner, no component
+          decorators in the Angular entry.
     - path: "packages/*/test/**"
       instructions: |
         Vitest (node for the compiler, happy-dom for the runtime). Check that tests assert
@@ -89,8 +99,8 @@ reviews:
         code samples match the current public API.
     - path: ".changeset/*.md"
       instructions: |
-        `@surgijs/core` and `@surgijs/compiler` version as a fixed group; `@surgijs/store`
-        versions on its own. Below 1.0 breaking
+        `@surgijs/core` and `@surgijs/compiler` version as a fixed group; `@surgijs/store` and
+        `@surgijs/router` version on their own. Below 1.0 breaking
         changes bump the minor version; check the bump matches the change.
     - path: ".github/workflows/**"
       instructions: |
