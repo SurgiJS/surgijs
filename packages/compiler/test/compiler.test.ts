@@ -44,6 +44,21 @@ describe('compile', () => {
     expect(out).toContain('other(() => {}, [count()]);');
   });
 
+  it('passes a getter to createSelector without reading it', () => {
+    const out = dom(`
+      const C = (props: ReactiveProps<{ active: number }>) => {
+        const [selected] = useState(0);
+        const isSelected = createSelector(selected);
+        const isActive = createSelector(props.active);
+        other(selected);
+        return <p class={isSelected(1) || isActive(2) ? 'on' : ''} />;
+      };
+    `);
+    expect(out).toContain('const isSelected = createSelector(selected);');
+    expect(out).toContain('const isActive = createSelector(props.active);');
+    expect(out).toContain('other(selected());');
+  });
+
   it('resolves every path before the first mutation', () => {
     const out = dom(`
       const [count] = useState(0);

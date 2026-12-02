@@ -9,6 +9,11 @@ export const GETTER_FNS: ReadonlySet<string> = new Set(['useState', 'useReducer'
 const TUPLE_FNS = new Set(['useState', 'useReducer', 'createSignal']);
 /** Hooks whose second argument lists dependencies; an array literal there becomes a tracked thunk. */
 const DEPS_FNS = new Set(['useEffect', 'useMemo']);
+/** Calls that take a getter itself as their first argument, so a getter passed there stays unread. */
+const SOURCE_FNS = new Set(['createSelector']);
+
+const isSourceArg = (node: Node, parent: Node | undefined): boolean =>
+  parent?.type === 'CallExpression' && parent.arguments[0] === node && parent.callee.type === 'Identifier' && SOURCE_FNS.has(parent.callee.name);
 const PROPS_TYPE = /(^|\.)ReactiveProps$/;
 
 export interface Insert {
@@ -289,7 +294,7 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx'): UnwrapR
 
     if (node.type === 'Identifier') {
       if (scope.lookup(node.name) !== Kind.Getter) return;
-      if (!isRead(node, parent)) return;
+      if (!isRead(node, parent) || isSourceArg(node, parent)) return;
       const call = parent?.type === 'CallExpression' && parent.callee === node ? parent : null;
       if (call && call.arguments.length === 0) return;
       inserts.push({ pos: node.end, text: '()' });
@@ -298,7 +303,8 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx'): UnwrapR
 
     if (node.type === 'MemberExpression' && !('computed' in node && node.computed) && node.object.type === 'Identifier' && scope.lookup(node.object.name) === Kind.Bag) {
       const call = parent?.type === 'CallExpression' && parent.callee === node ? parent : null;
-      if (!(call && call.arguments.length === 0) && !isWriteTarget(node, parent)) inserts.push({ pos: node.end, text: '()' });
+      if (!(call && call.arguments.length === 0) && !isWriteTarget(node, parent) && !isSourceArg(node, parent))
+        inserts.push({ pos: node.end, text: '()' });
       return;
     }
 

@@ -53,18 +53,18 @@ export async function bundle(contents) {
 
 /** Size budgets, min+gzip bytes. */
 export const CASES = [
-  { name: 'full runtime (export *)', entry: "export * from '@surgijs/core'; export * from '@surgijs/core/internal';", limit: 6860 },
+  { name: 'full runtime (export *)', entry: "export * from '@surgijs/core'; export * from '@surgijs/core/internal';", limit: 7123 },
   {
     name: 'useState only',
     entry: "import { useState } from '@surgijs/core'; const [n, setN] = useState(0); setN(1); console.log(n());",
     limit: 720,
   },
-  { name: 'counter app (compiled)', entry: "export * from '../../apps/playground/src/counter.tsx';", limit: 4332 },
-  { name: 'dropdown app (compiled)', entry: "export * from '../../apps/playground/src/dropdown.tsx';", limit: 6182 },
+  { name: 'counter app (compiled)', entry: "export * from '../../apps/playground/src/counter.tsx';", limit: 4378 },
+  { name: 'dropdown app (compiled)', entry: "export * from '../../apps/playground/src/dropdown.tsx';", limit: 6310 },
   { name: 'router (export *)', entry: "export * from '../router/src/index.ts';", limit: 8627 },
   {
     name: 'router + core adapter',
     entry: "export * from '../router/src/index.ts'; export * from '../router/src/core.ts';",
-    limit: 11262,
+    limit: 11263,
   },
 ];

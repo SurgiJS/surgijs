@@ -78,6 +78,7 @@ batch(() => {
 - `flush()` runs queued work immediately: memos first, then render effects, then effects.
 - Memos are lazy: a read of a stale memo recomputes it.
 - Dependencies are positional. A computation that reads the same signals in the same order on each run keeps its subscription list untouched.
+- `createSelector(source)` returns `is(key)` with subscribers per key, so a selection shared by many rows updates two of them per change. See [Selection](./control-flow.md#selection).
 
 ## Ownership
 

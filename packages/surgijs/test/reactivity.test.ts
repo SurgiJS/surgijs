@@ -5,6 +5,7 @@ import {
   createMemo,
   createRenderEffect,
   createRoot,
+  createSelector,
   createSignal,
   deferMount,
   flush,
@@ -426,5 +427,67 @@ describe('bind', () => {
     setCond(true);
     flush();
     expect(node.v).toBe('a2');
+  });
+});
+
+describe('createSelector', () => {
+  it('re-runs only the readers of the previous and the next key', () => {
+    const [selected, setSelected] = createSignal<number | undefined>(undefined);
+    const is = createSelector(selected);
+    const runs = [0, 0, 0, 0];
+    const nodes = runs.map(() => ({ v: false }));
+    createRoot(() =>
+      nodes.forEach((node, i) =>
+        bind(
+          node,
+          () => (runs[i]!++, is(i)),
+          (el, v: boolean) => (el.v = v),
+        ),
+      ),
+    );
+    expect(runs).toEqual([1, 1, 1, 1]);
+    setSelected(1);
+    flush();
+    expect(nodes.map((n) => n.v)).toEqual([false, true, false, false]);
+    expect(runs).toEqual([1, 2, 1, 1]);
+    setSelected(3);
+    flush();
+    expect(nodes.map((n) => n.v)).toEqual([false, false, false, true]);
+    expect(runs).toEqual([1, 3, 1, 2]);
+  });
+
+  it('notifies effects and reads the current value outside a computation', () => {
+    const [selected, setSelected] = createSignal('a');
+    const is = createSelector(selected);
+    const seen: boolean[] = [];
+    createRoot(() => createRenderEffect(() => seen.push(is('b'))));
+    expect(is('a')).toBe(true);
+    setSelected('b');
+    expect(is('b')).toBe(true);
+    flush();
+    expect(seen).toEqual([false, true]);
+  });
+
+  it('keeps observed keys when it drops unobserved ones', async () => {
+    const [selected, setSelected] = createSignal(-1);
+    const is = createSelector(selected);
+    const disposers: (() => void)[] = [];
+    const nodes = Array.from({ length: 200 }, () => ({ v: false }));
+    nodes.forEach((node, i) =>
+      createRoot((dispose) => {
+        disposers.push(dispose);
+        bind(node, () => is(i), (el, v: boolean) => (el.v = v));
+      }),
+    );
+    for (let i = 0; i < 150; i++) disposers[i]!();
+    createRoot(() => bind({ v: false }, () => is(1000), () => {}));
+    await Promise.resolve();
+    setSelected(199);
+    flush();
+    expect(nodes[199]!.v).toBe(true);
+    setSelected(5);
+    flush();
+    expect(nodes[199]!.v).toBe(false);
+    expect(nodes[5]!.v).toBe(false);
   });
 });

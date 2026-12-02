@@ -4,7 +4,7 @@ layout: home
 hero:
   name: SurgiJS
   text: Compiled Web Components on JSX
-  tagline: Templates compile to cloned DOM and direct bindings. Each binding writes to the DOM once per change. The runtime has zero dependencies and weighs about 6.9 KB gzip.
+  tagline: Templates compile to cloned DOM and direct bindings. Each binding writes to the DOM once per change. The runtime has zero dependencies and weighs about 7.1 KB gzip.
   actions:
     - theme: brand
       text: Get started

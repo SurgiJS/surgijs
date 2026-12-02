@@ -137,7 +137,7 @@ function write(parent: Node, value: unknown, current: unknown, marker: Node | nu
   } else if (!nodes.length) {
     if (own) parent.textContent = '';
     else for (const n of cur) if (n.parentNode === parent) parent.removeChild(n);
-  } else diff(parent, cur, nodes);
+  } else diff(parent, cur, nodes, own);
   return nodes;
 }
 
@@ -155,8 +155,11 @@ function normalize(out: Node[], value: unknown[], prev: Node[]): void {
   }
 }
 
-/** Moves the DOM from node list `a` to node list `b` with few operations (udomdiff). */
-export function diff(parent: Node, a: Node[], b: Node[]): void {
+/**
+ * Moves the DOM from node list `a` to node list `b` with few operations (udomdiff). With `own`,
+ * `a` is every child of `parent`, so a `b` that keeps none of `a` replaces them in one clear.
+ */
+export function diff(parent: Node, a: Node[], b: Node[], own?: boolean): void {
   const bLength = b.length;
   let aEnd = a.length;
   let bEnd = bLength;
@@ -191,6 +194,10 @@ export function diff(parent: Node, a: Node[], b: Node[]): void {
       if (!map) {
         map = new Map();
         for (let i = bStart; i < bEnd; i++) map.set(b[i]!, i);
+        if (own && !aStart && aEnd === a.length && !a.some((n) => map!.has(n))) {
+          parent.textContent = '';
+          return b.forEach((n) => parent.appendChild(n));
+        }
       }
       const index = map.get(a[aStart]!);
       if (index != null) {

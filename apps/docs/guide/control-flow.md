@@ -19,6 +19,25 @@ A key renders its row **once**. When an item with the same key arrives with diff
 
 Keys must be unique. With no `by`, the item itself is the key, which suits lists of strings and stable objects. Replacing items with fresh objects (for example after a refetch) then re-renders every row, so give such lists a `by`.
 
+### Selection
+
+A row that compares its own key with a shared signal, `class={selected() === row.id ? 'on' : ''}`, subscribes to that signal, so every change re-runs the binding of every row. `createSelector` gives each key its own subscribers, and a change re-runs only the row that was selected and the row that becomes selected:
+
+```tsx
+const [selected, setSelected] = createSignal<number>();
+const isSelected = createSelector(selected);
+
+<For each={rows()} by={(row) => row.id}>
+  {(row) => (
+    <tr class={isSelected(row.id) ? 'on' : ''} onClick={() => setSelected(row.id)}>
+      <td>{row.label}</td>
+    </tr>
+  )}
+</For>
+```
+
+`isSelected(key)` compares with `===`. In `.tsx` and `.jsx` files the compiler passes a getter given to `createSelector` as it is; in plain `.ts` pass the getter itself, `createSelector(selected)`, not its value.
+
 ## Show
 
 ```tsx

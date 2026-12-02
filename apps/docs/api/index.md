@@ -8,6 +8,7 @@ Other packages: [@surgijs/compiler](./compiler), [@surgijs/store](./store), [@su
 | --- | --- |
 | `createSignal` | `(value?) => [get, set]`; `set(v)` or `set(prev => next)` |
 | `createMemo` | `(fn, init?) => get`; lazy, cached until a source changes |
+| `createSelector` | `(source) => is`; `is(key)` is `source() === key`, and a change of `source` re-runs only the readers of the previous and the next key |
 | `createRenderEffect` | `(fn, init?)`; runs now and on changes, before effects |
 | `createEffect` | `(fn, init?)`; runs on the next flush, after render effects |
 | `createRoot` | `(fn: (dispose) => T, owner?) => T` |
@@ -66,7 +67,7 @@ Compiled JSX imports these helpers from `@surgijs/core/internal`, so `@surgijs/c
 | `delegate(events)`, `delegateRoot(root)`, `undelegateRoot(root)` | event delegation |
 | `createComponent(fn, props)` | calls a component untracked |
 | `toNodes(value)` | resolves a value to a node list |
-| `diff(parent, a, b)` | keyed reconciliation of two node lists |
+| `diff(parent, a, b, own?)` | keyed reconciliation of two node lists; `own` marks `a` as every child of `parent`, so a full replacement clears it in one write |
 
 ## @surgijs/core/server
 
