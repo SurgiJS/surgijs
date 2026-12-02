@@ -263,6 +263,8 @@ export function createRouter(options: RouterOptions): Router {
   let navId = 0;
   let ctrl: AbortController | null = null;
   let ignorePops = 0;
+  /** How far the browser has moved by back and forward since the last commit. */
+  let popOffset = 0;
   let retained: (() => void)[] = [];
   let snapshot = options.snapshot;
   const subs = new Set<Sub>();
@@ -281,6 +283,23 @@ export function createRouter(options: RouterOptions): Router {
       } catch (e) {
         console.error('[@surgijs/router]', e);
       }
+    }
+  };
+
+  /** `afterEach` hooks, then `scroll` unless `info` is null. A throwing hook does not undo the commit or stop the others. */
+  const runAfter = (to: RouterState, from: RouterState | null, info: { pop: boolean } | null): void => {
+    for (const hook of [...after]) {
+      try {
+        hook(to, from);
+      } catch (e) {
+        console.error('[@surgijs/router]', e);
+      }
+    }
+    if (!info) return;
+    try {
+      options.scroll?.(to, from, info);
+    } catch (e) {
+      console.error('[@surgijs/router]', e);
     }
   };
 
@@ -341,25 +360,28 @@ export function createRouter(options: RouterOptions): Router {
     const stale = (): boolean => id !== navId;
     const cancelled = (): NavigationResult => ({ type: 'cancelled', state });
     const blocked = (): NavigationResult => ({ type: 'blocked', state });
-
-    if (from) {
-      for (const guard of [...leaving]) {
-        const ok: boolean | void = yield guard({ to: req.url, from });
-        if (stale()) return cancelled();
-        if (ok === false) return blocked();
-      }
-    }
+    const aborted = new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }));
+    // A superseded navigation stops waiting at once, even when a guard or `load` ignores its signal.
+    const wait = <T>(v: T): T | Promise<T> => (isThenable(v) ? (Promise.race([v, aborted]) as Promise<T>) : v);
 
     const first = splitUrl(req.url);
     if (from && !req.initial && first.path === from.path && first.search === from.search) {
       const url = joinUrl(first);
       if (!req.pop) driver[req.replace || url === from.url ? 'replace' : 'push'](url, req.state);
       state = { ...from, url, hash: first.hash, state: req.state, redirect: null, isPending: false, pending: null };
+      popOffset = 0;
       if (store) store.set(storeKey, slice(state));
       notify();
-      for (const hook of [...after]) hook(state, from);
-      if (!req.pop) options.scroll?.(state, from, { pop: false });
+      runAfter(state, from, req.pop ? null : { pop: false });
       return { type: 'done', state };
+    }
+
+    if (from) {
+      for (const guard of [...leaving]) {
+        const ok: boolean | void = yield wait(guard({ to: req.url, from }));
+        if (stale()) return cancelled();
+        if (ok === false) return blocked();
+      }
     }
 
     let url = req.url;
@@ -411,8 +433,9 @@ export function createRouter(options: RouterOptions): Router {
         for (const [guard, level] of steps) {
           let res: GuardResult;
           try {
-            res = yield guard(ctx);
+            res = yield wait(guard(ctx));
           } catch (error) {
+            if (stale()) return cancelled();
             fail(error, level);
             break;
           }
@@ -433,13 +456,15 @@ export function createRouter(options: RouterOptions): Router {
       const keys = chain.map((rec) => keyOf(rec, loc.params, parts.search));
       const work: PromiseLike<unknown>[] = [];
       const next: (() => void)[] = [];
+      // A guard that threw denies the route as much as one that said no: nothing of it loads.
+      const denied = box.failure !== null;
       const hydrated = req.initial && snapshot && splitUrl(snapshot.url).path === parts.path && splitUrl(snapshot.url).search === parts.search ? snapshot.data : null;
 
-      chain.forEach((rec, level) => {
+      if (!denied) chain.forEach((rec, level) => {
         if (rec.lazy) work.push(loadLazy(rec).catch((e) => fail(e, level)));
       });
 
-      if (store) {
+      if (store && !denied) {
         const preload = new Map<string, number>();
         chain.forEach((rec, level) => rec.def.preload?.forEach((key) => preload.has(key) || preload.set(key, level)));
         if (preload.size) {
@@ -456,7 +481,7 @@ export function createRouter(options: RouterOptions): Router {
         }
       }
 
-      chain.forEach((rec, level) => {
+      if (!denied) chain.forEach((rec, level) => {
         const load = rec.def.load;
         if (!load) return;
         if (hydrated) {
@@ -482,7 +507,7 @@ export function createRouter(options: RouterOptions): Router {
         }
       });
 
-      if (work.length) yield Promise.all(work);
+      if (work.length) yield wait(Promise.all(work));
       if (stale()) {
         releaseAll(next);
         return cancelled();
@@ -532,12 +557,11 @@ export function createRouter(options: RouterOptions): Router {
       retained = next;
       state = committed;
       dataKeys = keys;
+      popOffset = 0;
       if (store) store.set(storeKey, slice(committed));
       releaseAll(old);
       notify();
-      for (const hook of [...after]) hook(committed, from);
-
-      if (!req.initial) options.scroll?.(committed, from, { pop: !!req.pop });
+      runAfter(committed, from, req.initial ? null : { pop: !!req.pop });
       return { type: 'done', state: committed };
     }
   }
@@ -564,10 +588,10 @@ export function createRouter(options: RouterOptions): Router {
         if (result.type !== 'done') {
           settle();
           if (store && state.url && id === navId) store.set(storeKey, slice(state));
-          if (result.type === 'blocked' && req.pop) {
-            if (req.delta) {
+          if (result.type === 'blocked' && req.pop && id === navId) {
+            if (popOffset) {
               ignorePops++;
-              driver.go(-req.delta);
+              driver.go(-popOffset);
             } else driver.replace(state.url, state.state);
           }
         }
@@ -586,6 +610,7 @@ export function createRouter(options: RouterOptions): Router {
       start({ url: resolve(to, opts), replace: replace ?? !!opts.replace, state: opts.state })) as unknown as NavFn<Promise<NavigationResult>>;
 
   const unlisten = driver.listen((loc: HistoryLocation, delta: number) => {
+    popOffset += delta;
     if (ignorePops > 0) {
       ignorePops--;
       return;
@@ -623,8 +648,9 @@ export function createRouter(options: RouterOptions): Router {
     href: ((to: string | AnyRoute, opts?: UrlOptions) => driver.href(resolve(to, opts))) as NavFn<string>,
     resolve: ((to: string | AnyRoute, opts?: UrlOptions) => resolve(to, opts)) as NavFn<string>,
     isActive(to, opts = {}) {
-      const target = splitUrl(resolve(to, { params: opts.params })).path.split('/').filter(Boolean);
-      const cur = state.path.split('/').filter(Boolean);
+      const fold = (path: string): string[] => (options.caseSensitive ? path : path.toLowerCase()).split('/').filter(Boolean);
+      const target = fold(splitUrl(resolve(to, { params: opts.params })).path);
+      const cur = fold(state.path);
       if (opts.exact) return target.length === cur.length && target.every((s, i) => s === cur[i]);
       return target.length <= cur.length && target.every((s, i) => s === cur[i]);
     },
