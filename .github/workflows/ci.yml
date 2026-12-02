@@ -75,13 +75,13 @@ jobs:
           retention-days: 14
 
   min-core:
-    # The peer range of @surgijs/ui, @surgijs/store and @surgijs/astro admits releases of @surgijs/core older than the
+    # The peer range of @surgijs/ui, @surgijs/store, @surgijs/router and @surgijs/astro admits releases of @surgijs/core older than the
     # workspace one. Build and test each against the lowest published release the range allows.
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        package: [ui, store, astro]
+        package: [ui, store, router, astro]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

@@ -58,6 +58,7 @@ export default defineConfig({
           { text: 'JSX to DOM', link: '/guide/jsx' },
           { text: 'Reactivity and hooks', link: '/guide/reactivity' },
           { text: 'Store', link: '/guide/store' },
+          { text: 'Router', link: '/guide/router' },
           { text: 'Components', link: '/guide/components' },
           { text: 'Control flow', link: '/guide/control-flow' },
           { text: 'SSR and hydration', link: '/guide/ssr' },

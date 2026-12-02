@@ -2,7 +2,7 @@
 // Builds and tests a package against the lowest published @surgijs/core its peer range allows,
 // so a peer range that admits a release the package cannot work with fails CI.
 //
-//   node tools/check-min-core.mjs <ui|store|astro>
+//   node tools/check-min-core.mjs <ui|store|router|astro>
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

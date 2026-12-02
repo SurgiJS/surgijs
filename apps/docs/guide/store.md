@@ -146,6 +146,21 @@ scope.stop();
 
 Pass `{ equals }` to change the comparison in Vue and Angular. `equals` defaults to deep equality, as in `subscribe`.
 
+## Dehydrate and hydrate
+
+A server loads remotes and sends them to the browser, which starts with the same data:
+
+```ts
+// server, after the data is loaded
+const snapshot = store.dehydrate(); // { remote: { user: { data, key, updatedAt } } }
+const withTheme = store.dehydrate({ sync: ['theme'] }); // adds sync fields; `sync: true` adds all of them
+
+// browser, before the first subscription
+store.hydrate(snapshot, { freshFor: 5000 });
+```
+
+`dehydrate` lists the remotes that have loaded successfully, with the `deps` value they were loaded for. The result is plain JSON when the data is. `hydrate` fills the matching remotes (and sync fields), and the data counts as fresh for `freshFor` milliseconds (5 seconds by default), whatever the `staleTime`: mounting a component right after hydration does not fetch again. A remote that is not in the store is ignored. The [router](/guide/router#ssr-and-hydration) calls both for you.
+
 ## Complex stores (important)
 
 **`remote()` is top-level only.** Nested remotes and dotted status paths are **not** supported:
