@@ -70,7 +70,10 @@ export function matchSegments(segs: readonly Segment[], parts: readonly string[]
   let i = 0;
   for (const s of segs) {
     if (s.kind === SPLAT) {
-      params[s.name] = parts.slice(i).join('/');
+      params[s.name] = parts
+        .slice(i)
+        .map((p) => p.replace(/\//g, '%2F'))
+        .join('/');
       return params;
     }
     if (i >= parts.length) {
@@ -102,7 +105,7 @@ export function buildPath(segs: readonly Segment[], params: Record<string, unkno
         break;
       }
       const text = String(v);
-      out += '/' + (s.kind === SPLAT ? text.split('/').map(encodeURIComponent).join('/') : encodeURIComponent(text));
+      out += '/' + (s.kind === SPLAT ? text.split('/').map((p) => encodeURIComponent(p).replace(/%252F/gi, '%2F')).join('/') : encodeURIComponent(text));
     }
   }
   return out || '/';
@@ -141,6 +144,18 @@ export interface UrlParts {
   hash: string;
 }
 
+const KEEP = /%(24|26|2B|2C|3A|3B|3D|40|5B|5D|5E|7C)/g;
+
+/**
+ * One spelling per path, the one a browser shows in `location.pathname`: each segment is decoded and
+ * encoded again, so `/t/café` and `/t/caf%C3%A9` are the same path and `%2F` stays inside its segment.
+ * A run of leading slashes or backslashes becomes one slash, so a path never reads as `//host`.
+ */
+export function normalizePath(path: string): string {
+  const body = path.replace(/^[\\/]+/, '');
+  return '/' + body.split('/').map((seg) => encodeURIComponent(decode(seg)).replace(KEEP, (m) => decodeURIComponent(m))).join('/');
+}
+
 export function splitUrl(url: string): UrlParts {
   const h = url.indexOf('#');
   const hash = h < 0 ? '' : url.slice(h);
@@ -148,7 +163,7 @@ export function splitUrl(url: string): UrlParts {
   const q = rest.indexOf('?');
   const search = q < 0 ? '' : rest.slice(q);
   const path = q < 0 ? rest : rest.slice(0, q);
-  return { path: path.startsWith('/') ? path : '/' + path, search: search === '?' ? '' : search, hash: hash === '#' ? '' : hash };
+  return { path: normalizePath(path), search: search === '?' ? '' : search, hash: hash === '#' ? '' : hash };
 }
 
 export const joinUrl = (u: UrlParts): string => u.path + u.search + u.hash;
@@ -156,9 +171,11 @@ export const joinUrl = (u: UrlParts): string => u.path + u.search + u.hash;
 /**
  * Resolves `to` against the current location: `/x` is absolute, `x` and `./x` extend the current path,
  * `..` removes a segment, `?q=1` replaces the query and `#id` the hash. A trailing slash on the
- * current path does not change the result.
+ * current path does not change the result. `//host` and targets that start with a backslash throw:
+ * browsers read them as another origin.
  */
 export function resolveUrl(to: string, from: UrlParts): string {
+  if (/^[\\/][\\/]|^\\/.test(to)) throw new Error(`@surgijs/router: "${to}" leaves the site; a target must not start with // or a backslash`);
   if (to === '') return joinUrl(from);
   if (to[0] === '#') return from.path + from.search + (to === '#' ? '' : to);
   if (to[0] === '?') return from.path + (to === '?' ? '' : to);
