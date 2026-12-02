@@ -55,7 +55,7 @@ A route is an object:
 
 A route with children is not matched by itself; give it an index child (`path: ''`). The optional segment (`:id?`) and the splat (`*rest`) must be last.
 
-When several routes match, the most specific wins: a static segment beats a parameter, a parameter beats an optional one, and that beats a splat, segment by segment from the left. Order in the array does not matter. Matching ignores a trailing slash and the case of the path (`caseSensitive: true` changes the latter). Segments are decoded one at a time, so `%2F` stays inside its segment.
+When several routes match, the most specific wins: a static segment beats a parameter, a parameter beats an optional one, and that beats a splat, segment by segment from the left. Order in the array does not matter. Matching ignores a trailing slash and the case of the path (`caseSensitive: true` changes the latter). Segments are decoded one at a time, so `%2F` stays inside its segment; in a splat parameter it stays `%2F` (`/files/a%2Fb/c` gives `rest: 'a%2Fb/c'`). The router keeps one spelling per path, the one `location.pathname` shows: `/t/café` and `/t/caf%C3%A9` are the same path, and a run of leading slashes becomes one.
 
 ## Navigation
 
@@ -72,9 +72,9 @@ router.back(); router.forward(); router.go(-2);
 await router.setQuery({ page: 3, q: undefined }); // merges into the query; undefined removes a key
 ```
 
-Relative targets resolve against the current path read as a directory: from `/users/42`, `edit` is `/users/42/edit` and `..` is `/users`. A trailing slash on the current path does not change the result. A target with a scheme (`https://…`) is not a router URL and throws.
+Relative targets resolve against the current path read as a directory: from `/users/42`, `edit` is `/users/42/edit` and `..` is `/users`. A trailing slash on the current path does not change the result. A target with a scheme (`https://…`) is not a router URL and throws, and so do `//host` and targets that start with a backslash, which browsers read as another origin: a `redirect(query.next)` cannot send users off the site.
 
-`navigate` returns a promise of `{ type, state }`: `done`, `blocked` (a guard said no) or `cancelled` (another navigation started first). A change that only touches the hash or `state` commits at once, without guards or loaders.
+`navigate` returns a promise of `{ type, state }`: `done`, `blocked` (a guard said no) or `cancelled` (another navigation started first). A change that only touches the hash or `state` commits at once, without guards (leave guards included) or loaders.
 
 Other methods:
 
@@ -125,6 +125,7 @@ createRouter({ routes, history: memoryHistory('/start') });     // no DOM: tests
 
 - `hashHistory()` keeps the router URL in `location.hash`, so a static host needs no rewrite rules. `prefix` sets what comes before the URL.
 - `hashHistory({ key })` owns one `key=value` pair of the hash and leaves the rest alone: several routers and the host page can share a hash.
+- A hash the router does not own (an `<a href="#section">` under a `#!` prefix or a `key`) is not a navigation: the router stays where it is.
 - `hashHistory({ codec })` takes `{ parse(hash): string | null, format(url, hash): string }` for any other scheme.
 - Without a browser, or with `url` set, the router uses `memoryHistory`. On a server, pass the request URL: `createRouter({ routes, url: '/users/42?tab=posts' })`.
 
@@ -210,7 +211,7 @@ A guard receives `{ to, from, params, query, signal, store, router }` and return
 
 `beforeEach` guards run first, then the `beforeEnter` guards of the matched routes from the outermost down. A guard may be asynchronous. Redirects can chain up to eight hops; `state.redirect` keeps the first URL and the status, which a server turns into a response.
 
-`load` and `preload` can redirect as well: `throw redirect('/login')`.
+`load` can redirect as well: `throw redirect('/login')`. `preload` cannot: a remote that fails stays in its error state.
 
 Leave guards run before the router looks at the target:
 
@@ -218,9 +219,9 @@ Leave guards run before the router looks at the target:
 const stop = router.beforeLeave(({ to, from }) => !dirty || confirm('Discard changes?'));
 ```
 
-`false` keeps the user where they are, also for back and forward. The hooks `useBeforeLeave` of each adapter register one for the lifetime of a component.
+`false` keeps the user where they are, also for back and forward, however many steps the browser moved. The hooks `useBeforeLeave` of each adapter register one for the lifetime of a component.
 
-`router.afterEach((to, from) => …)` runs after each commit, for analytics or the document title. The `scroll` option takes `(to, from, { pop })` and runs after each navigation but the first; `autoScroll` scrolls to the hash target or the top and leaves back and forward to the browser:
+`router.afterEach((to, from) => …)` runs after each commit, for analytics or the document title. A hook that throws is logged; the navigation stays committed and the other hooks run. The `scroll` option takes `(to, from, { pop })` and runs after each navigation but the first; `autoScroll` scrolls to the hash target or the top and leaves back and forward to the browser:
 
 ```ts
 import { autoScroll } from '@surgijs/router';
@@ -240,7 +241,8 @@ createRouter({ routes, scroll: autoScroll });
 ```
 
 - A level whose own parameters and query did not change keeps its data: moving from `/users/1/posts` to `/users/1/settings` does not load the user again.
-- `signal` aborts when another navigation takes over or the router is destroyed.
+- `signal` aborts when another navigation takes over or the router is destroyed. The superseded navigation settles as `cancelled` and releases its remotes at once, even when `load` ignores the signal.
+- A guard that throws commits a failure at its level (status 500); no `lazy`, `load` or `preload` of the route runs.
 - When `load` or `lazy` fails, the router commits the failure: `status` is 500 and `state.error` is `{ error, level, at }`. The outlet at depth `at` renders the `errorComponent` of the nearest route that has one (with an `error` prop); when no route has one, the outlet throws the error to the nearest error boundary of your UI library.
 - A redirect thrown from `load` redirects.
 
@@ -458,7 +460,7 @@ Unless `intercept: false` is set, a router on a browser history turns clicks on 
 - anchors with `target` (other than `_self`), `download`, `rel="external"` or `data-native`;
 - URLs outside the router (another origin, or outside `base`, or with another hash prefix).
 
-`data-replace` on the anchor replaces the current entry. `interceptLinks(router, target)` is the same handler for a target other than `document`; it returns a function that removes it. A memory history never intercepts: there is no address bar to keep honest.
+`data-replace` on the anchor replaces the current entry; an `<a>` without `href` is not a link. `interceptLinks(router, target)` is the same handler for a target other than `document`; it returns a function that removes it. A memory history does not intercept unless `intercept: true` is set, and then only same-origin URLs.
 
 ## API
 
