@@ -11,6 +11,7 @@ SurgiJS compiles JSX/TSX into standard Web Components: the compiler hoists stati
 | `packages/surgijs` | `@surgijs/core` | Runtime: signals, `defineComponent`, control flow, SSR, hydration. Zero dependencies. |
 | `packages/compiler` | `@surgijs/compiler` | JSX compiler, Vite / Rollup and esbuild plugins. `oxc-parser` is the only runtime dependency. |
 | `packages/store` | `@surgijs/store` | Framework-agnostic store. Does not depend on the runtime. |
+| `packages/router` | `@surgijs/router` | Framework-agnostic router: typed params and query, guards, loaders, history drivers, SSR snapshot, store integration; adapters for SurgiJS, React, Vue, Svelte and Angular. `@surgijs/core` and `@surgijs/store` are optional peers. |
 | `packages/testing` | `@surgijs/testing` | Test helpers for Vitest and happy-dom: `render`, `fireEvent`, `flush`, DOM stubs. `@surgijs/core` is a peer. |
 | `packages/ui` | `@surgijs/ui` | Accessible web components. `@surgijs/core` is a peer. |
 | `apps/docs` | private | VitePress documentation. |
@@ -29,7 +30,7 @@ pnpm size             # gzip budgets
 pnpm build            # tsup builds of packages/*
 ```
 
-Run all four before every commit. One package: `pnpm vitest run --project <name>` with `compiler`, `surgijs`, `store`, `ui`, `astro` or `testing`; add a file path to narrow it. Other scripts (`dev`, `docs:dev`, `storybook`, `test:e2e`, `test:e2e:integrations`, `bench`) are in the root `package.json`.
+Run all four before every commit. One package: `pnpm vitest run --project <name>` with `compiler`, `surgijs`, `store`, `router`, `ui`, `astro` or `testing`; add a file path to narrow it. Other scripts (`dev`, `docs:dev`, `storybook`, `test:e2e`, `test:e2e:integrations`, `bench`) are in the root `package.json`.
 
 ## Rules
 
@@ -45,7 +46,7 @@ Run all four before every commit. One package: `pnpm vitest run --project <name>
 
 ## Changesets
 
-A change to a published package (`@surgijs/core`, `@surgijs/compiler`, `@surgijs/store`, `@surgijs/ui`, `@surgijs/astro`, `@surgijs/testing`) comes with a file in `.changeset/` (`pnpm changeset`, or write the markdown by hand):
+A change to a published package (`@surgijs/core`, `@surgijs/compiler`, `@surgijs/store`, `@surgijs/router`, `@surgijs/ui`, `@surgijs/astro`, `@surgijs/testing`) comes with a file in `.changeset/` (`pnpm changeset`, or write the markdown by hand):
 
 ```md
 ---

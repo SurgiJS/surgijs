@@ -250,6 +250,45 @@ importers:
         specifier: ^0.160.0
         version: 0.160.0
 
+  packages/router:
+    devDependencies:
+      '@angular/core':
+        specifier: ^22.3.0
+        version: 22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)
+      '@surgijs/compiler':
+        specifier: workspace:*
+        version: link:../compiler
+      '@surgijs/core':
+        specifier: workspace:*
+        version: link:../surgijs
+      '@surgijs/store':
+        specifier: workspace:*
+        version: link:../store
+      '@surgijs/testing':
+        specifier: workspace:*
+        version: link:../testing
+      '@types/react':
+        specifier: ^19.2.2
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+      happy-dom:
+        specifier: ^20.0.10
+        version: 20.14.6
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      vue:
+        specifier: ^3.5.45
+        version: 3.5.45(typescript@6.0.3)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/store:
     devDependencies:
       '@angular/core':

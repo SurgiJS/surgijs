@@ -42,6 +42,8 @@ export default defineConfig({
   themeConfig: {
     nav: [
       { text: 'Guide', link: '/guide/getting-started' },
+      { text: 'Routing', link: '/guide/routing' },
+      { text: 'Testing', link: '/guide/testing' },
       { text: 'UI', link: '/ui/' },
       // Built by the docs workflow into /storybook/ and /playground/ next to the site.
       { text: 'Storybook', link: 'https://surgijs.github.io/surgijs/storybook/' },
@@ -58,8 +60,10 @@ export default defineConfig({
           { text: 'JSX to DOM', link: '/guide/jsx' },
           { text: 'Reactivity and hooks', link: '/guide/reactivity' },
           { text: 'Store', link: '/guide/store' },
+          { text: 'Router', link: '/guide/router' },
           { text: 'Components', link: '/guide/components' },
           { text: 'Control flow', link: '/guide/control-flow' },
+          { text: 'Routing', link: '/guide/routing' },
           { text: 'SSR and hydration', link: '/guide/ssr' },
           { text: 'Astro', link: '/guide/astro' },
           { text: 'Next.js App Router', link: '/guide/nextjs' },
@@ -81,6 +85,10 @@ export default defineConfig({
         items: [
           { text: '@surgijs/core', link: '/api/' },
           { text: '@surgijs/compiler', link: '/api/compiler' },
+          { text: '@surgijs/store', link: '/api/store' },
+          { text: '@surgijs/testing', link: '/api/testing' },
+          { text: '@surgijs/astro', link: '/api/astro' },
+          { text: '@surgijs/ui', link: '/ui/' },
           { text: 'Live examples', link: '/examples' },
         ],
       },

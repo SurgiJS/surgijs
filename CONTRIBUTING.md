@@ -23,7 +23,7 @@ pnpm install
 | `pnpm test:e2e` | builds, then runs Playwright in Docker: behavior, axe accessibility audits and SSR in Chromium, Firefox and WebKit, plus visual regression in Chromium |
 | `pnpm test:e2e:integrations` | builds, then drives the Astro and Next.js examples and Vue and Angular fixtures of `apps/e2e` in Chromium (run `pnpm --filter @surgijs/e2e exec playwright install chromium` once; CI job `integrations-e2e` repeats it for Astro 5, 6 and 7) |
 | `pnpm test:e2e:update` | the same, rewriting the screenshot baselines |
-| `node tools/check-min-core.mjs <ui\|store\|astro>` | builds and tests the package against the lowest published `@surgijs/core` its peer range allows (CI job `min-core`) |
+| `node tools/check-min-core.mjs <ui\|store\|router\|astro>` | builds and tests the package against the lowest published `@surgijs/core` its peer range allows (CI job `min-core`) |
 | `pnpm bench [ids...] [--rows N]` | benchmark in headless Chrome (`CHROME_PATH` overrides the binary) |
 
 Run `pnpm typecheck && pnpm test && pnpm size && pnpm build` before every commit.
@@ -33,6 +33,7 @@ Run `pnpm typecheck && pnpm test && pnpm size && pnpm build` before every commit
 - `packages/surgijs`: runtime, zero dependencies, `sideEffects: false`.
 - `packages/compiler`: JSX compiler and the Vite / esbuild plugins; `oxc-parser` is its only runtime dependency.
 - `packages/store`: framework-agnostic `@surgijs/store` (optional React entry); no dependency on the runtime.
+- `packages/router`: `@surgijs/router`, a router with adapters for SurgiJS, React, Vue, Svelte and Angular; `@surgijs/core` and `@surgijs/store` are optional peers.
 - `packages/ui`: `@surgijs/ui` web components; `@surgijs/core` is its peer.
 - `apps/storybook`: stories for `@surgijs/ui` and the Playwright suite in `e2e/`.
 - `apps/playground`: examples, also used by the runtime tests and the docs.
@@ -45,7 +46,7 @@ Every entry in a package's `exports` has an `@surgijs/source` condition pointing
 
 ## Changesets
 
-Every change to `@surgijs/core`, `@surgijs/compiler`, `@surgijs/store` or `@surgijs/ui` comes with a changeset:
+Every change to `@surgijs/core`, `@surgijs/compiler`, `@surgijs/store`, `@surgijs/router` or `@surgijs/ui` comes with a changeset:
 
 ```bash
 pnpm changeset

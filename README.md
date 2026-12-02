@@ -88,6 +88,7 @@ Run it locally with `pnpm bench` (`pnpm bench surgijs solid --rows 10000` for a 
 | [`@surgijs/compiler`](packages/compiler) | `compile()`, `@surgijs/compiler/vite`, `@surgijs/compiler/esbuild` |
 | [`@surgijs/astro`](packages/astro) | Astro integration: server rendering to declarative shadow DOM and hydration in islands |
 | [`@surgijs/store`](packages/store) | framework-agnostic store: one object, lazy remotes, deep-equal watches |
+| [`@surgijs/router`](packages/router) | router: typed params and query, guards, loaders, history modes, SSR with hydration and store integration; adapters for SurgiJS, React, Vue, Svelte, Angular |
 | [`@surgijs/ui`](packages/ui) | accessible web components themed with CSS custom properties, with SSR |
 | [`@surgijs/testing`](packages/testing) | test helpers: `render`, `flush`, `fireEvent` and stubs for browser APIs that happy-dom lacks |
 

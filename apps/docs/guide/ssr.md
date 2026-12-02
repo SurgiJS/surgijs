@@ -69,4 +69,6 @@ With hydration enabled, a component that connects with an existing shadow root a
 
 `disableHydration()` restores client rendering. Without hydration a component replaces any prefilled root content.
 
+For an app with routes and data, [`@surgijs/router`](/guide/router#ssr-and-hydration) resolves the request, renders the matched routes and hands the loaded data to the browser.
+
 In Astro, `@surgijs/astro` does this wiring: see [Astro](/guide/astro).

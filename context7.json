@@ -20,6 +20,8 @@
     "For a selection shared by list rows, create isSelected = createSelector(selected) and read isSelected(row.id) in the row: a change re-runs two rows instead of all of them.",
     "Server rendering comes from @surgijs/core/server (renderToString, renderToStream); the client adopts the server markup with enableHydration from @surgijs/core/hydrate.",
     "Test components with @surgijs/testing: render(), fireEvent() and the @surgijs/testing/setup Vitest setup file, which stubs browser APIs that happy-dom lacks.",
+    "@surgijs/router is the router: createRouter({ routes, store }) with routes { path, component, lazy, children, load, preload, beforeEnter }; typed params and query come from defineRoute and p.*; adapters live in @surgijs/router/core, /react, /vue, /svelte and /angular.",
+    "On the server, createRouter({ routes, url }), await router.ready(), render with withRouter(router, App) from @surgijs/router/server and append stateScript(router); in the browser pass readSnapshot() as snapshot and start with hydrateApp.",
     "@surgijs/store is independent of the runtime; @surgijs/ui components need @surgijs/core as a peer."
   ]
 }

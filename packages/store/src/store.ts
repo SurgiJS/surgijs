@@ -51,6 +51,8 @@ type RemoteEntry = {
   source: 'network' | 'cache' | 'optimistic' | undefined;
   httpStatus: number | undefined;
   code: string | number | undefined;
+  /** Until then hydrated data counts as fresh whatever its `staleTime`. */
+  freshUntil: number;
 };
 
 type Sub<D extends Record<string, unknown>> = {
@@ -96,6 +98,35 @@ export interface Store<D extends Record<string, unknown>> {
    * Prefer shared `action()` when the writer is reused.
    */
   write<A extends unknown[]>(fn: (get: Get<D>, set: SetStore<D>, ...args: A) => void): (...args: A) => void;
+
+  /**
+   * What a server sends so the client starts with the same data: loaded remotes with the deps they
+   * were loaded for, and the sync fields named by `sync` (`true` for all, none by default).
+   * The result is plain JSON when the data is.
+   */
+  dehydrate(options?: DehydrateOptions): StoreSnapshot;
+
+  /**
+   * Fills remotes (and sync fields) from `dehydrate`. Hydrated data counts as fresh for `freshFor`
+   * milliseconds (5 seconds by default), so mounting does not fetch what the server just loaded.
+   * Remotes that are not in the store are ignored.
+   */
+  hydrate(snapshot: StoreSnapshot, options?: HydrateOptions): void;
+}
+
+export interface DehydrateOptions {
+  /** Sync fields to include: `true` for all, or their names. Default: none. */
+  sync?: boolean | readonly string[];
+}
+
+export interface HydrateOptions {
+  /** How long hydrated data counts as fresh, in milliseconds. Default: 5000. */
+  freshFor?: number;
+}
+
+export interface StoreSnapshot {
+  sync?: Record<string, unknown>;
+  remote: Record<string, { data: unknown; key: RemoteKey; updatedAt: number }>;
 }
 
 export interface CreateStoreOptions {
@@ -213,6 +244,7 @@ export function createStore<D extends Record<string, unknown>>(def: D, options?:
         source: placeholder !== undefined ? 'cache' : undefined,
         httpStatus: undefined,
         code: undefined,
+        freshUntil: 0,
       });
     } else {
       sync[key] = value;
@@ -244,6 +276,7 @@ export function createStore<D extends Record<string, unknown>>(def: D, options?:
 
   const isStale = (entry: RemoteEntry): boolean => {
     if (entry.lastStatus !== 'success') return true;
+    if (Date.now() < entry.freshUntil) return false;
     const st = staleTimeOf(entry);
     if (!Number.isFinite(st)) return false;
     return Date.now() - entry.dataUpdatedAt >= st;
@@ -401,6 +434,7 @@ export function createStore<D extends Record<string, unknown>>(def: D, options?:
     entry.source = placeholder !== undefined ? 'cache' : undefined;
     entry.httpStatus = undefined;
     entry.code = undefined;
+    entry.freshUntil = 0;
     bump();
     notifyKey(name);
     unregisterFocus(name);
@@ -579,6 +613,7 @@ export function createStore<D extends Record<string, unknown>>(def: D, options?:
     entry.source = placeholder !== undefined ? 'cache' : undefined;
     entry.httpStatus = undefined;
     entry.code = undefined;
+    entry.freshUntil = 0;
   };
 
   const load = (name: string, entry: RemoteEntry, force: boolean): Promise<unknown> => {
@@ -776,7 +811,7 @@ export function createStore<D extends Record<string, unknown>>(def: D, options?:
     return load(key, entry, true);
   };
 
-  const store: Store<D> = {
+  const store = {
     get: ((selector?: Selector<D, unknown>) => {
       if (!selector) return snapshot();
       return selector(snapshot());
@@ -863,6 +898,58 @@ export function createStore<D extends Record<string, unknown>>(def: D, options?:
         fn(get, store.set as SetStore<D>, ...args);
       };
     },
+  } as Store<D>;
+
+  store.dehydrate = (opts) => {
+    const out: StoreSnapshot = { remote: {} };
+    for (const [name, entry] of remotes) {
+      if (entry.lastStatus !== 'success' || entry.dataKey === undefined) continue;
+      out.remote[name] = { data: entry.data, key: entry.dataKey, updatedAt: entry.dataUpdatedAt };
+    }
+    const pick = opts?.sync;
+    if (pick) {
+      const names = pick === true ? Object.keys(sync) : pick.filter((k) => k in sync);
+      if (names.length) out.sync = Object.fromEntries(names.map((k) => [k, sync[k]]));
+    }
+    return out;
+  };
+
+  store.hydrate = (snap, opts) => {
+    const freshUntil = Date.now() + (opts?.freshFor ?? 5000);
+    quiet = true;
+    restoring = true;
+    try {
+      if (snap.sync) {
+        const partial: Record<string, unknown> = {};
+        for (const key of Object.keys(snap.sync)) if (key in sync) partial[key] = snap.sync[key];
+        if (Object.keys(partial).length) (store.set as (value: Record<string, unknown>) => void)(partial);
+      }
+      for (const name of Object.keys(snap.remote)) {
+        const entry = remotes.get(name);
+        const item = snap.remote[name];
+        if (!entry || !item) continue;
+        clearTimer(entry);
+        entry.ctrl?.abort();
+        entry.ctrl = null;
+        entry.seq++;
+        entry.fetching = false;
+        entry.data = item.data;
+        entry.error = undefined;
+        entry.lastStatus = 'success';
+        entry.key = entry.dataKey = item.key;
+        entry.dataUpdatedAt = item.updatedAt;
+        entry.freshUntil = freshUntil;
+        entry.source = 'cache';
+        entry.httpStatus = undefined;
+        entry.code = undefined;
+        bump();
+        notifyKey(name);
+        if (entry.refs === 0) scheduleGc(name, entry);
+      }
+    } finally {
+      quiet = false;
+      restoring = false;
+    }
   };
 
   const replace = (next: Record<string, unknown>, full = true): void => {

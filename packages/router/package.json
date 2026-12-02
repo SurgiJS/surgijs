@@ -1,0 +1,115 @@
+{
+  "name": "@surgijs/router",
+  "version": "0.0.0",
+  "description": "Small framework-agnostic router: typed params and query, loaders, guards, slash/hash/memory history, SSR with hydration and first-class @surgijs/store integration. Adapters for React, Vue, Svelte, Angular and SurgiJS.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "keywords": [
+    "router",
+    "routing",
+    "ssr",
+    "hydration",
+    "surgijs",
+    "react",
+    "vue",
+    "svelte",
+    "angular"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SurgiJS/surgijs.git",
+    "directory": "packages/router"
+  },
+  "homepage": "https://surgijs.github.io/surgijs/",
+  "publishConfig": {
+    "access": "public"
+  },
+  "bugs": "https://github.com/SurgiJS/surgijs/issues",
+  "exports": {
+    ".": {
+      "@surgijs/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./core": {
+      "@surgijs/source": "./src/core.ts",
+      "types": "./dist/core.d.ts",
+      "import": "./dist/core.js"
+    },
+    "./server": {
+      "@surgijs/source": "./src/server.ts",
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
+    },
+    "./react": {
+      "@surgijs/source": "./src/react.ts",
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
+    },
+    "./vue": {
+      "@surgijs/source": "./src/vue.ts",
+      "types": "./dist/vue.d.ts",
+      "import": "./dist/vue.js"
+    },
+    "./svelte": {
+      "@surgijs/source": "./src/svelte.ts",
+      "types": "./dist/svelte.d.ts",
+      "import": "./dist/svelte.js"
+    },
+    "./angular": {
+      "@surgijs/source": "./src/angular.ts",
+      "types": "./dist/angular.d.ts",
+      "import": "./dist/angular.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@angular/core": ">=19.0.0",
+    "@surgijs/core": ">=0.8.0 <1.0.0",
+    "@surgijs/store": ">=0.5.0 <1.0.0",
+    "react": ">=18",
+    "vue": ">=3.2.0"
+  },
+  "peerDependenciesMeta": {
+    "@angular/core": {
+      "optional": true
+    },
+    "@surgijs/core": {
+      "optional": true
+    },
+    "@surgijs/store": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@angular/core": "^22.3.0",
+    "@surgijs/compiler": "workspace:*",
+    "@surgijs/core": "workspace:*",
+    "@surgijs/store": "workspace:*",
+    "@surgijs/testing": "workspace:*",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.3.0",
+    "happy-dom": "^20.0.10",
+    "react": "^19.2.0",
+    "react-dom": "^19.3.1",
+    "vue": "^3.5.45",
+    "zod": "^4.6.7"
+  }
+}
