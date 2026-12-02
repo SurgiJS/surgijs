@@ -28,7 +28,7 @@ export function interceptLinks(router: Router, target: EventTarget = document): 
     let anchor: HTMLAnchorElement | undefined;
     for (const node of e.composedPath()) {
       const el = node as HTMLAnchorElement;
-      if (el.localName === 'a' && typeof el.href === 'string') {
+      if (el.localName === 'a' && typeof el.href === 'string' && el.hasAttribute('href')) {
         anchor = el;
         break;
       }

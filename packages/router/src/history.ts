@@ -34,11 +34,11 @@ const entryOf = (state: unknown): Entry | null =>
 /** Keeps an entry index in `history.state`, so a back or forward move reports how far it went. */
 function browser(
   place: (url: string) => string,
-  read: () => string,
+  read: () => string | null,
   fromHref: (url: URL) => string | null,
 ): HistoryDriver {
   let index = 0;
-  const location = (): HistoryLocation => ({ url: read(), state: entryOf(history.state)?.s });
+  const location = (): HistoryLocation => ({ url: read() ?? '/', state: entryOf(history.state)?.s });
   return {
     kind: 'browser',
     read() {
@@ -62,6 +62,8 @@ function browser(
         if (!entry) history.replaceState({ i }, '');
         const delta = i - index;
         index = i;
+        // A hash the router does not own (`<a href="#section">` under a `#!` prefix or a `key`) is not a navigation.
+        if (read() === null) return;
         callback(location(), delta);
       };
       window.addEventListener('popstate', onPop);
@@ -155,7 +157,7 @@ export function hashHistory(options: HashHistoryOptions = {}): HistoryDriver {
   const codec = options.codec ?? (options.key ? keyCodec(options.key) : prefixCodec(options.prefix ?? '#'));
   return browser(
     (url) => location.pathname + location.search + codec.format(url, location.hash),
-    () => codec.parse(location.hash) ?? '/',
+    () => codec.parse(location.hash),
     (url) => {
       if (url.origin !== location.origin || url.pathname !== location.pathname || url.search !== location.search) return null;
       return codec.parse(url.hash);
@@ -190,6 +192,6 @@ export function memoryHistory(initial = '/'): HistoryDriver {
       return () => listeners.delete(callback);
     },
     href: (url) => url,
-    fromHref: (url) => url.pathname + url.search + url.hash,
+    fromHref: (url) => (typeof location !== 'undefined' && url.origin !== location.origin ? null : url.pathname + url.search + url.hash),
   };
 }
