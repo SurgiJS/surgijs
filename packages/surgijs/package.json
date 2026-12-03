@@ -45,6 +45,12 @@
       "development": "./dist/development/react.js",
       "import": "./dist/react.js"
     },
+    "./react-dom": {
+      "@surgijs/source": "./src/react-dom.ts",
+      "types": "./dist/react-dom.d.ts",
+      "development": "./dist/development/react-dom.js",
+      "import": "./dist/react-dom.js"
+    },
     "./jsx-runtime": {
       "@surgijs/source": "./src/jsx-runtime.ts",
       "types": "./dist/jsx-runtime.d.ts",

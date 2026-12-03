@@ -71,6 +71,20 @@ describe('dialect: react', () => {
     expect(out).toContain('import { el as _$el');
   });
 
+  it('reads typeof children === "function" through isFn', () => {
+    const out = react(`
+      import * as React from 'react';
+      function Box({ children }) { return typeof children === 'function' ? children(1) : children; }
+    `);
+    expect(out).toContain('$isFn');
+    expect(out).not.toContain("typeof");
+  });
+
+  it('rewrites react-dom imports to the core module', () => {
+    const out = react(`import { createPortal } from 'react-dom'; export const p = createPortal;`);
+    expect(out).toContain('@surgijs/core/react-dom');
+  });
+
   it('keeps several children and control flow as they are', () => {
     const out = react(`const view = () => <><Button><a /><b /></Button><Show when={x}><a /></Show></>;`);
     expect(out).not.toContain('_$el(');

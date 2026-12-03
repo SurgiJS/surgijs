@@ -52,7 +52,7 @@ compile(source, { filename: 'label.tsx', dialect: 'react' });
 
 ### Hooks
 
-`import … from 'react'` in a compiled file resolves to `@surgijs/core/react`, a tree-shakeable module with the React names: `useState` returns a signal, `useRef` a stable `{ current }` object, `useMemo` a memo, `useEffect` / `useLayoutEffect` / `useInsertionEffect` one effect, plus `useReducer`, `useId`, `createContext`, `useContext`, `forwardRef`, `createRef`, `memo` and `startTransition` (which runs its callback at once). There is no scheduler and no reconciler: a component runs once.
+`import … from 'react'` in a compiled file resolves to `@surgijs/core/react`, a tree-shakeable module with the React names: `useState` returns a signal, `useRef` a stable `{ current }` object, `useMemo` a memo, `useEffect` / `useLayoutEffect` / `useInsertionEffect` one effect, plus `useReducer`, `useId`, `createContext`, `useContext`, `forwardRef`, `createRef`, `memo` and `startTransition` (which runs its callback at once). The module also exports `Fragment`, `Children` (`toArray`, `count`, `forEach`, `map`, `only`), `isValidElement` and `cloneElement`, which work on element descriptors. `import … from 'react-dom'` resolves to `@surgijs/core/react-dom` with `createPortal` and `flushSync`. There is no scheduler and no reconciler: a component runs once.
 
 | React source | Output |
 | --- | --- |
@@ -64,6 +64,9 @@ compile(source, { filename: 'label.tsx', dialect: 'react' });
 | `aria-*` and `data-*` attributes on an element | a boolean is written as `"true"` or `"false"` |
 | `onChange` on an element | fires for the form controls below it, on `input` for text, `click` for a checkbox or radio and `change` otherwise, when their value changes |
 | `event.isPropagationStopped()`, `event.isDefaultPrevented()`, `event.persist()` | read the native event |
+| `typeof children === 'function'` | is false for an element descriptor, so a descriptor is not mistaken for a render prop |
+| a render prop that returns an element | the element is a descriptor, created where the prop's caller mounts it |
+| a component's `return cond ? <A /> : null` | re-evaluated when the condition changes |
 | a ref callback that returns a function | the function runs when the element's owner is disposed |
 
 A custom hook is any function or `const` arrow named `use…` in the file, and the same rewrite applies to hooks in dependencies when they are compiled with the dialect, so a hook such as Radix's `useControllableState` compiles unchanged. A hook that returns an object or array literal hands its parts over as getters; any other result is a getter of the value.

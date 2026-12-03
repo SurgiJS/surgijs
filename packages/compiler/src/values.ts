@@ -1,6 +1,6 @@
 import { forEachChild, parse, type FunctionNode, type Node, type NodeOf } from './ast.ts';
 import { ARG_MARK, BAG_MARK, ELEMENT_MARK, HOOK_NAME, LIST_MARK, descriptorChild } from './dialect.ts';
-import type { CallExpression, Expression, JSXOpeningElement, ObjectExpression, ObjectPattern, ParamPattern, Statement, VariableDeclarator } from 'oxc-parser';
+import type { CallExpression, Expression, JSXElement, JSXOpeningElement, ObjectExpression, ObjectPattern, ParamPattern, Statement, VariableDeclarator } from 'oxc-parser';
 
 type Identifier = NodeOf<'Identifier'>;
 type Fn = FunctionNode;
@@ -18,7 +18,7 @@ const BUILTIN_HOOKS = new Set(['useState', 'useReducer', 'useRef', 'useMemo', 'u
 /** Hooks that need React's scheduler or reconciler. */
 const UNSUPPORTED_HOOKS = new Set(['useImperativeHandle', 'useSyncExternalStore', 'useTransition', 'useDeferredValue', 'useDebugValue', 'useOptimistic', 'useActionState', 'useFormStatus', 'use']);
 /** Everything `@surgijs/core/react` exports. */
-const REACT_EXPORTS = new Set([...BUILTIN_HOOKS, 'createContext', 'forwardRef', 'createRef', 'memo', 'startTransition']);
+const REACT_EXPORTS = new Set([...BUILTIN_HOOKS, 'createContext', 'forwardRef', 'createRef', 'memo', 'startTransition', 'Fragment', 'Children', 'isValidElement', 'cloneElement']);
 /** Hooks whose second argument lists the dependencies. */
 const EFFECT_HOOKS = new Set(['useEffect', 'useLayoutEffect', 'useInsertionEffect', 'useMemo']);
 const SYNTHETIC_EVENT = new Map([['isPropagationStopped', '$stopped'], ['isDefaultPrevented', '$prevented'], ['persist', '$persist']]);
@@ -593,7 +593,11 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
         visit(e, parent, scope);
         return;
       }
-      if (TUPLE_FNS.has(fn)) warn(e.start, `A hook returns the \`[state, setState]\` pair of \`${fn}\` as one value; destructure it and return the parts.`);
+      if (TUPLE_FNS.has(fn)) {
+        wrap(e, '$pair(', ')');
+        visit(e, parent, scope);
+        return;
+      }
     }
     if (parts(e, scope)) return;
     leaf(e, parent, scope);
@@ -622,7 +626,7 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
         const k = scope.lookup(v.name);
         if (k === Kind.Getter || k === Kind.Derived) {
           inserts.push({ pos: v.end, text: node.shorthand ? `: ${v.name}()` : '()' });
-          if (node.shorthand && !live) shorthand.push({ name: v.name, pos: v.start });
+          if (node.shorthand && !live && v.name !== 'ref') shorthand.push({ name: v.name, pos: v.start });
         }
       } else visit(v, node, scope);
       return;
@@ -642,6 +646,15 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
         inserts.push({ pos: a.start, text: ELEMENT_MARK, bias: -1 });
         descriptors.add(a.openingElement);
       }
+    }
+
+    // A render prop returns an element, which the component receiving it may inspect, so it is a descriptor.
+    if (dialect && node.type === 'JSXElement' && isComponentTag(node)) {
+      const fns: Node[] = [];
+      for (const a of node.openingElement.attributes)
+        if (a.type === 'JSXAttribute' && a.value?.type === 'JSXExpressionContainer' && a.value.expression.type !== 'JSXEmptyExpression') fns.push(unwrap(a.value.expression as Expression));
+      for (const c of node.children) if (c.type === 'JSXExpressionContainer' && c.expression.type !== 'JSXEmptyExpression') fns.push(unwrap(c.expression as Expression));
+      for (const f of fns) if (f.type === 'ArrowFunctionExpression' || f.type === 'FunctionExpression') markReturned(f);
     }
 
     if (dialect && node.type === 'JSXElement') {
@@ -797,8 +810,31 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
       return;
     }
 
+    // A component runs once, so a result that chooses on a prop or state is a function the parent tracks.
+    if (dialect && node.type === 'ReturnStatement' && node.argument && scope.fnScope()?.component) {
+      const result = unwrap(node.argument);
+      if ((result.type === 'ConditionalExpression' || result.type === 'LogicalExpression') && readsReactive(result, node, scope)) {
+        wrap(node.argument, '() => (', ')');
+        visit(node.argument, node, scope);
+        return;
+      }
+    }
+
     if (dialect && node.type === 'IfStatement' && !scope.inHook() && scope.fnScope()?.component && returnsEarly(node.consequent) && readsReactive(node.test, node, scope))
       warn(node.start, 'This early return depends on a prop or state, but a component runs once: the result does not change when the value does. Render the branches in JSX instead, for example `{cond && <A />}`.');
+
+    // `typeof children === 'function'` tells a render function from an element; an element descriptor is a function too.
+    if (dialect && node.type === 'BinaryExpression' && /^[!=]==?$/.test(node.operator)) {
+      const [l, r] = [node.left, node.right];
+      const test = l.type === 'UnaryExpression' && l.operator === 'typeof' && r.type === 'Literal' && r.value === 'function' ? l : r.type === 'UnaryExpression' && r.operator === 'typeof' && l.type === 'Literal' && l.value === 'function' ? r : null;
+      if (test) {
+        const call = node.operator[0] === '!' ? '!$isFn(' : '$isFn(';
+        inserts.push({ pos: node.start, text: call, del: test.argument.start - node.start, bias: -1 });
+        visit(test.argument, test, scope);
+        inserts.push({ pos: test.argument.end, text: ')', del: node.end - test.argument.end, bias: 1 });
+        return;
+      }
+    }
 
     // React synthetic event methods read the native event.
     if (dialect && node.type === 'CallExpression' && node.callee.type === 'MemberExpression' && !node.callee.computed && node.callee.property.type === 'Identifier' && node.arguments.length === 0) {
@@ -854,6 +890,30 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
    * A spread onto a component must be a bag of getters; onto an element, an object `spread` can apply.
    * Props bags pass through to components, and are unpacked for elements.
    */
+  const isComponentTag = (n: JSXElement): boolean => {
+    const nm = n.openingElement.name;
+    return nm.type === 'JSXMemberExpression' || (nm.type === 'JSXIdentifier' && /^[A-Z]/.test(nm.name));
+  };
+
+  /** Marks the elements a function returns, leaving the functions nested in it alone. */
+  const markReturned = (fn: FunctionNode): void => {
+    const mark = (e: Node | null | undefined): void => {
+      const x = e && unwrap(e as Expression);
+      if (x?.type === 'JSXElement') {
+        inserts.push({ pos: x.start, text: ELEMENT_MARK, bias: -1 });
+        descriptors.add(x.openingElement);
+      }
+    };
+    const scan = (n: Node): void => {
+      if (isFunctionLike(n)) return;
+      if (n.type === 'ReturnStatement') mark(n.argument);
+      else forEachChild(n, scan);
+    };
+    const body = fn.body as Node | null | undefined;
+    if (body?.type === 'BlockStatement') for (const st of body.body) scan(st);
+    else mark(body);
+  };
+
   const visitOpening = (node: JSXOpeningElement, scope: Scope): void => {
     const nm = node.name;
     const component = nm.type === 'JSXMemberExpression' || (nm.type === 'JSXIdentifier' && /^[A-Z]/.test(nm.name)) || descriptors.has(node);

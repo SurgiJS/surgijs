@@ -150,6 +150,9 @@ export function el(type: Element['type'], props: PropsBag): Element {
   return render;
 }
 
+/** `typeof value === 'function'` for a value that may be an element, which is a function here and an object in React. */
+export const isFn = (value: unknown): boolean => typeof value === 'function' && !(value as Element).$$el;
+
 export const isElement = (value: unknown): value is Element => typeof value === 'function' && (value as Element).$$el === true;
 
 /** `event.isPropagationStopped()`, `event.isDefaultPrevented()` and `event.persist()` of a React synthetic event, on the native event. */
@@ -175,6 +178,11 @@ export function tup(parts: Accessor<unknown>[]): Arg {
   const get: Arg = () => parts.map((p) => p());
   get.b = parts;
   return get;
+}
+
+/** The `[state, setState]` pair of `useState` or `useReducer` as a hook result. */
+export function pair(p: [Accessor<unknown>, unknown]): Arg {
+  return tup([p[0], () => p[1]]);
 }
 
 /** A getter that always returns `undefined`: the value of a hook parameter that was not passed. */

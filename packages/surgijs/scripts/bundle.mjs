@@ -53,7 +53,7 @@ export async function bundle(contents) {
 
 /** Size budgets, min+gzip bytes. */
 export const CASES = [
-  { name: 'full runtime (export *)', entry: "export * from '@surgijs/core'; export * from '@surgijs/core/internal';", limit: 8124 },
+  { name: 'full runtime (export *)', entry: "export * from '@surgijs/core'; export * from '@surgijs/core/internal';", limit: 8158 },
   {
     name: 'useState only',
     entry: "import { useState } from '@surgijs/core'; const [n, setN] = useState(0); setN(1); console.log(n());",
@@ -62,7 +62,7 @@ export const CASES = [
   {
     name: 'React dialect counter (hooks, compiled)',
     entry: "export * from './test/fixtures/hooks.react.tsx';",
-    limit: 3593,
+    limit: 3609,
   },
   { name: 'counter app (compiled)', entry: "export * from '../../apps/playground/src/counter.tsx';", limit: 4378 },
   { name: 'dropdown app (compiled)', entry: "export * from '../../apps/playground/src/dropdown.tsx';", limit: 6310 },

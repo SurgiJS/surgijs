@@ -174,3 +174,27 @@ describe('React onChange listeners', () => {
     expect(Object.keys(out).sort()).toEqual(['on:change', 'on:click', 'on:input', 'onChange']);
   });
 });
+
+describe('react-dom and Children helpers', () => {
+  it('pair returns a tuple whose parts are getters', async () => {
+    const { pair, isFn } = await import('@surgijs/core/internal');
+    const [get, set] = createSignal(1);
+    expect(typeof pair([get, set] as [() => unknown, unknown])).toBe('function');
+    expect(isFn(() => 1)).toBe(true);
+    expect(isFn(el('div', {}))).toBe(false);
+  });
+
+  it('Children.only accepts one element and flushSync flushes', async () => {
+    const { Children, isValidElement, cloneElement } = await import('@surgijs/core/react');
+    const { flushSync } = await import('@surgijs/core/react-dom');
+    const e = el('div', { id: () => 'a' });
+    expect(isValidElement(e)).toBe(true);
+    expect(Children.only(() => e)).toBe(e);
+    expect(() => Children.only(() => [e, e])).toThrow();
+    expect(Children.count(() => [e, null, e])).toBe(2);
+    expect(cloneElement(e, { id: 'b' }).props.id()).toBe('b');
+    let ran = false;
+    flushSync(() => (ran = true));
+    expect(ran).toBe(true);
+  });
+});

@@ -32,6 +32,8 @@ export const DIALECT_HELPERS: Readonly<Record<string, string>> = {
   $values: 'values',
   $str: 'str',
   $onChange: 'change',
+  $isFn: 'isFn',
+  $pair: 'pair',
   $stopped: 'stopped',
   $prevented: 'prevented',
   $persist: 'persist',
@@ -249,8 +251,8 @@ export function lowerReactComponents(code: string, filename: string, moduleName 
     mark(n, parent);
     if (isFunctionLike(n) && components.has(n)) lowerComponent(n);
     else if (isFunctionLike(n) && hooks.has(n)) lowerHook(n);
-    if (n.type === 'ImportDeclaration' && n.source.value === 'react' && n.importKind !== 'type')
-      edits.push({ start: n.source.start, end: n.source.end, text: JSON.stringify(`${moduleName}/react`) });
+    if (n.type === 'ImportDeclaration' && (n.source.value === 'react' || n.source.value === 'react-dom') && n.importKind !== 'type')
+      edits.push({ start: n.source.start, end: n.source.end, text: JSON.stringify(`${moduleName}/${n.source.value}`) });
     forEachChild(n, (c) => walk(c, n));
   };
   walk(program, undefined);
