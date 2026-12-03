@@ -1,6 +1,6 @@
 import { forEachChild, parse, type FunctionNode, type Node, type NodeOf } from './ast.ts';
-import { BAG_MARK, descriptorChild } from './dialect.ts';
-import type { CallExpression, Expression, JSXOpeningElement, ObjectPattern, ParamPattern, Statement, VariableDeclarator } from 'oxc-parser';
+import { ARG_MARK, BAG_MARK, ELEMENT_MARK, HOOK_NAME, LIST_MARK, descriptorChild } from './dialect.ts';
+import type { CallExpression, Expression, JSXOpeningElement, ObjectExpression, ObjectPattern, ParamPattern, Statement, VariableDeclarator } from 'oxc-parser';
 
 type Identifier = NodeOf<'Identifier'>;
 type Fn = FunctionNode;
@@ -13,6 +13,18 @@ const DEPS_FNS = new Set(['useEffect', 'useMemo']);
 /** Calls that take a getter itself as their first argument, so a getter passed there stays unread. */
 const SOURCE_FNS = new Set(['createSelector']);
 
+/** React hooks that `@surgijs/core/react` implements; any other `use*` call is a custom hook. */
+const BUILTIN_HOOKS = new Set(['useState', 'useReducer', 'useRef', 'useMemo', 'useCallback', 'useEffect', 'useLayoutEffect', 'useInsertionEffect', 'useContext', 'useId']);
+/** Hooks that need React's scheduler or reconciler. */
+const UNSUPPORTED_HOOKS = new Set(['useImperativeHandle', 'useSyncExternalStore', 'useTransition', 'useDeferredValue', 'useDebugValue', 'useOptimistic', 'useActionState', 'useFormStatus', 'use']);
+/** Everything `@surgijs/core/react` exports. */
+const REACT_EXPORTS = new Set([...BUILTIN_HOOKS, 'createContext', 'forwardRef', 'createRef', 'memo', 'startTransition']);
+/** Hooks whose second argument lists the dependencies. */
+const EFFECT_HOOKS = new Set(['useEffect', 'useLayoutEffect', 'useInsertionEffect', 'useMemo']);
+const SYNTHETIC_EVENT = new Map([['isPropagationStopped', '$stopped'], ['isDefaultPrevented', '$prevented'], ['persist', '$persist']]);
+const MOUNT_CALLS = new Set(['render', 'rerender']);
+const HELPER_CALLS = new Set(['$prop', '$rest', '$field', '$restArg']);
+
 const isSourceArg = (node: Node, parent: Node | undefined): boolean =>
   parent?.type === 'CallExpression' && parent.arguments[0] === node && parent.callee.type === 'Identifier' && SOURCE_FNS.has(parent.callee.name);
 const PROPS_TYPE = /(^|\.)ReactiveProps$/;
@@ -23,6 +35,8 @@ export interface Insert {
   text: string;
   /** Order among insertions at the same offset: openers (-1) before reads (0) before closers (1). */
   bias?: number;
+  /** Characters of the original text that `text` replaces, starting at `pos`. */
+  del?: number;
 }
 
 export interface UnwrapResult {
@@ -33,6 +47,14 @@ export interface UnwrapResult {
   textual: Set<string>;
   /** Shorthand properties `{ name }` that the rewrite turned into `name: name()`. */
   shorthand: ShorthandRead[];
+  /** Constructs of the dialect that compile but may not behave as in React. */
+  diagnostics: Diagnostic[];
+}
+
+export interface Diagnostic {
+  message: string;
+  /** Offset in the text the analysis ran on. */
+  pos: number;
 }
 
 export interface ShorthandRead {
@@ -45,9 +67,10 @@ export interface ShorthandRead {
  * `Getter` is a signal getter that the source may also call itself. `Bag` is the props of
  * `defineComponent`, one getter per key. The dialect adds `OptBag`, a bag whose keys may be
  * missing (`props.a?.()`), and `Derived`, a getter of a value that may itself be a function, so
- * a call `x()` in the source is a call of the value.
+ * a call `x()` in the source is a call of the value. `List` is the array of getters a hook receives
+ * through `...args`; reading it yields their values.
  */
-const Kind = { Plain: 0, Getter: 1, Bag: 2, OptBag: 3, Derived: 4 } as const;
+const Kind = { Plain: 0, Getter: 1, Bag: 2, OptBag: 3, Derived: 4, List: 5 } as const;
 type Kind = (typeof Kind)[keyof typeof Kind];
 
 class Scope {
@@ -57,6 +80,11 @@ class Scope {
   component = false;
   /** Capitalized names the component renders as JSX tags. */
   tags: ReadonlySet<string> | null = null;
+  /** The scope of a function body, where `hook` tells whether the function is a hook. */
+  fn = false;
+  hook = false;
+  /** Hooks declared in this scope, which a call reaches even when they are named like a React hook. */
+  readonly hooks = new Set<string>();
   constructor(parent: Scope | null) {
     this.parent = parent;
   }
@@ -66,6 +94,19 @@ class Scope {
       if (k !== undefined) return k;
     }
     return Kind.Plain;
+  }
+  fnScope(): Scope | null {
+    for (let s: Scope | null = this; s; s = s.parent) if (s.fn) return s;
+    return null;
+  }
+  declaresHook(name: string): boolean {
+    for (let s: Scope | null = this; s; s = s.parent) if (s.hooks.has(name)) return true;
+    return false;
+  }
+  /** Whether the nearest function around this scope is a hook. */
+  inHook(): boolean {
+    for (let s: Scope | null = this; s; s = s.parent) if (s.fn) return s.hook;
+    return false;
   }
 }
 
@@ -192,13 +233,77 @@ const isTypeNode = (n: Node): boolean => n.type.startsWith('TS') && !TS_NOT_TYPE
  * `createMemo`/`useMemo`/`useContext`, and props destructured from a `ReactiveProps`
  * bag. `props.title` becomes `props.title()`.
  */
-export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect = false): UnwrapResult {
+export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect = false, moduleName = '@surgijs/core'): UnwrapResult {
   const program = parse(filename, code);
   const plainJs = /\.[mc]?jsx?$/.test(filename);
   const inserts: Insert[] = [];
   const textual = new Set<string>();
   const shorthand: ShorthandRead[] = [];
   const descriptors = new Set<Node>();
+  /** The effect callback being visited: reads in the closures it creates see the values of the run that created them. */
+  let effect: { fn: Node; outer: Scope; depth: number; names: Set<string> } | null = null;
+  const diagnostics: Diagnostic[] = [];
+  const warn = (pos: number, message: string): void => {
+    diagnostics.push({ pos, message });
+  };
+  const fail = (n: Node, why: string): never => {
+    throw new SyntaxError(`${filename}:${code.slice(0, n.start).split('\n').length}: ${why}`);
+  };
+  let hookUid = 0;
+  /** Above zero while the walk is inside a memo or a getter, where a shorthand read stays live. */
+  let live = 0;
+  const memoized = new Set<Node>();
+
+  /** Local names of the React namespace: `import * as React from 'react'` and `import React from 'react'`. */
+  const reactNs = new Set<string>();
+  const reactModules = new Set(['react', `${moduleName}/react`]);
+  if (dialect) {
+    for (const st of program.body) {
+      if (st.type !== 'ImportDeclaration' || !reactModules.has(String(st.source.value)) || st.importKind === 'type') continue;
+      for (const sp of st.specifiers) {
+        if (sp.type !== 'ImportSpecifier') reactNs.add(sp.local.name);
+        else if (sp.importKind !== 'type') {
+          const name = sp.imported.type === 'Identifier' ? sp.imported.name : String(sp.imported.value);
+          if (!REACT_EXPORTS.has(name))
+            warn(sp.start, `\`${name}\` from 'react' is not provided by \`${moduleName}/react\`: dialect: 'react' runs components once and has no reconciler.`);
+        }
+      }
+    }
+  }
+
+  /** The hook or function a call names: `useState` or `React.useState`. */
+  const calleeName = (call: CallExpression): string => {
+    const c = call.callee;
+    if (c.type === 'Identifier') return c.name;
+    if (dialect && c.type === 'MemberExpression' && !c.computed && c.object.type === 'Identifier' && c.property.type === 'Identifier' && reactNs.has(c.object.name))
+      return c.property.name;
+    return '';
+  };
+
+  /** The getter-returning function a call names, `useMemo` for a `useCallback` that wraps a value instead of a function. */
+  const getterFn = (call: CallExpression): string => {
+    const n = calleeName(call);
+    if (dialect && n === 'useCallback') {
+      const a = call.arguments[0];
+      return a && a.type !== 'SpreadElement' && !isFunctionLike(unwrap(a)) ? 'useMemo' : '';
+    }
+    return GETTER_FNS.has(n) ? n : '';
+  };
+
+  /** A call of a hook that is not React's: it takes getters and returns one getter. */
+  const isCustomHook = (call: CallExpression, scope: Scope): boolean => {
+    if (!dialect) return false;
+    const c = call.callee;
+    if (c.type === 'Identifier') return HOOK_NAME.test(c.name) && (scope.declaresHook(c.name) || !(BUILTIN_HOOKS.has(c.name) || UNSUPPORTED_HOOKS.has(c.name)));
+    if (c.type === 'MemberExpression' && !c.computed && c.property.type === 'Identifier' && HOOK_NAME.test(c.property.name))
+      return !(c.object.type === 'Identifier' && reactNs.has(c.object.name));
+    return false;
+  };
+
+  const hookFnName = (fn: Fn, parent: Node | undefined): string => {
+    if ('id' in fn && fn.id) return fn.id.name;
+    return parent?.type === 'VariableDeclarator' && parent.id.type === 'Identifier' ? parent.id.name : '';
+  };
 
   const wrap = (node: Node, open: string, close: string): void => {
     inserts.push({ pos: node.start, text: open, bias: -1 }, { pos: node.end, text: close, bias: 1 });
@@ -210,6 +315,10 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
     if (n.type === 'Identifier') {
       const k = scope.lookup(n.name);
       return (k === Kind.Getter || k === Kind.Derived) && isRead(n, parent);
+    }
+    if (n.type === 'Property' && n.value.type === 'Identifier') {
+      const k = scope.lookup(n.value.name);
+      if (k === Kind.Getter || k === Kind.Derived) return true;
     }
     if (n.type === 'MemberExpression' && !n.computed && n.object.type === 'Identifier') {
       const k = scope.lookup(n.object.name);
@@ -234,12 +343,14 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
     if (decl.id.type !== 'Identifier' || !decl.init) return;
     const name = decl.id.name;
     const t = init.type;
+    if (scope.tags?.has(`.${name}`)) return;
     if (scope.tags?.has(name) && (t === 'ConditionalExpression' || t === 'LogicalExpression' || t === 'Identifier' || t === 'MemberExpression')) {
       wrap(decl.init, '$dyn(() => (', '))');
       return;
     }
     if (isFunctionLike(init) || t === 'ClassExpression' || isHookCall(init) || !readsReactive(init, decl, scope)) return;
     wrap(decl.init, '$memo(() => (', '))');
+    memoized.add(decl.init);
     scope.vars.set(name, Kind.Derived);
   };
 
@@ -248,21 +359,44 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
     for (const n of bindingNames(decl.id)) scope.vars.set(n.name, Kind.Plain);
     if (!init) return;
     if (dialect && decl.id.type === 'Identifier' && init.type === 'CallExpression' && init.callee.type === 'Identifier') {
-      if (init.callee.name === '$prop') {
+      if (init.callee.name === '$prop' || init.callee.name === '$field') {
         scope.vars.set(decl.id.name, Kind.Derived);
         return;
       }
-      if (init.callee.name === '$rest') {
+      if (init.callee.name === '$rest' || init.callee.name === '$restArg') {
         scope.vars.set(decl.id.name, Kind.OptBag);
         return;
       }
     }
-    if (dialect && scope.component && declKind === 'const' && !(init.type === 'CallExpression' && init.callee.type === 'Identifier' && GETTER_FNS.has(init.callee.name))) {
+    if (dialect && init.type === 'CallExpression' && isCustomHook(init, scope)) {
+      // A hook returns one getter; a pattern reads the parts of its value through `$field`.
+      const names = (pattern: Node): Identifier[] => {
+        if (pattern.type === 'Identifier') return [pattern];
+        const out: Identifier[] = [];
+        if (pattern.type === 'ArrayPattern') {
+          for (const el of pattern.elements) {
+            if (!el) continue;
+            if (el.type === 'Identifier') out.push(el);
+            else fail(el, 'A hook result can be destructured only into plain names, without defaults or nesting.');
+          }
+        } else if (pattern.type === 'ObjectPattern') {
+          for (const p of pattern.properties) {
+            if (p.type === 'RestElement') fail(p, 'A hook result cannot be destructured with a rest element: its keys are unknown at compile time. Name the result and read its fields.');
+            else if (p.computed || p.value.type !== 'Identifier') fail(p, 'A hook result can be destructured only into plain names, without defaults or nesting.');
+            else out.push(p.value);
+          }
+        }
+        return out;
+      };
+      for (const n of names(decl.id)) scope.vars.set(n.name, Kind.Derived);
+      return;
+    }
+    if (dialect && scope.component && declKind === 'const' && !(init.type === 'CallExpression' && getterFn(init))) {
       deriveConstant(scope, decl, init);
       if (decl.id.type === 'Identifier' && scope.vars.get(decl.id.name) === Kind.Derived) return;
     }
-    if (init.type === 'CallExpression' && init.callee.type === 'Identifier' && GETTER_FNS.has(init.callee.name)) {
-      const fn = init.callee.name;
+    if (init.type === 'CallExpression' && getterFn(init)) {
+      const fn = getterFn(init);
       const reject = (target: Node, what: string): never => {
         const line = code.slice(0, target.start).split('\n').length;
         throw new SyntaxError(
@@ -304,6 +438,15 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
   };
 
   const declareStatements = (scope: Scope, statements: readonly Statement[]): void => {
+    if (dialect) {
+      for (const st of statements) {
+        const d = st.type === 'ExportNamedDeclaration' || st.type === 'ExportDefaultDeclaration' ? st.declaration : st;
+        if (d?.type === 'FunctionDeclaration' && d.id && HOOK_NAME.test(d.id.name)) scope.hooks.add(d.id.name);
+        else if (d?.type === 'VariableDeclaration')
+          for (const x of d.declarations)
+            if (x.id.type === 'Identifier' && HOOK_NAME.test(x.id.name) && x.init && isFunctionLike(unwrap(x.init))) scope.hooks.add(x.id.name);
+      }
+    }
     for (const st of statements) {
       const decl = st.type === 'ExportNamedDeclaration' || st.type === 'ExportDefaultDeclaration' ? st.declaration : st;
       if (!decl) continue;
@@ -340,6 +483,11 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
     const tags = new Set<string>();
     const walk = (n: Node): void => {
       if (n.type === 'JSXOpeningElement' && n.name.type === 'JSXIdentifier' && /^[A-Z]/.test(n.name.name)) tags.add(n.name.name);
+      if (n.type === 'JSXOpeningElement' && n.name.type === 'JSXMemberExpression') {
+        let root = n.name.object;
+        while (root.type === 'JSXMemberExpression') root = root.object;
+        if (root.type === 'JSXIdentifier') tags.add(`.${root.name}`);
+      }
       forEachChild(n, walk);
     };
     const body = (fn as { body?: Node | null }).body;
@@ -356,11 +504,99 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
         scope.tags = collectTags(fn);
         continue;
       }
+      if (dialect) {
+        const left = p.type === 'AssignmentPattern' ? p.left : p.type === 'RestElement' ? p.argument : p;
+        if (left.type === 'Identifier' && code.startsWith(` ${p.type === 'RestElement' ? LIST_MARK : ARG_MARK}`, left.end)) {
+          scope.vars.set(left.name, p.type === 'RestElement' ? Kind.List : Kind.Derived);
+          continue;
+        }
+      }
       if (!isPropsParam(fn, fnParent, p)) continue;
       const id = p.type === 'AssignmentPattern' ? p.left : p;
       if (id.type === 'Identifier') scope.vars.set(id.name, Kind.Bag);
       else if (id.type === 'ObjectPattern') declareBag(scope, id);
     }
+  };
+
+  const isTypeOnlyParent = (p: Node | undefined): boolean => !!p && p.type.startsWith('TS');
+
+  const returnsEarly = (n: Node): boolean =>
+    n.type === 'ReturnStatement' || (n.type === 'BlockStatement' && n.body.some((st) => st.type === 'ReturnStatement'));
+
+  /** `useCallback(fn, deps)` is `fn`: it is created once and reads current values when called. Wrapping a value makes a memo. */
+  const useCallback = (call: CallExpression, scope: Scope): void => {
+    const a = call.arguments[0];
+    if (!a || a.type === 'SpreadElement') {
+      fail(call, '`useCallback` needs a function or a value as its first argument.');
+      return;
+    }
+    if (isFunctionLike(unwrap(a))) {
+      inserts.push({ pos: call.start, text: '', del: a.start - call.start, bias: -1 });
+      visit(a, call, scope);
+      inserts.push({ pos: a.end, text: '', del: call.end - a.end, bias: 1 });
+      return;
+    }
+    inserts.push({ pos: call.start, text: '$memo(() => (', del: a.start - call.start, bias: -1 });
+    visit(a, call, scope);
+    inserts.push({ pos: a.end, text: '))', del: call.end - a.end, bias: 1 });
+  };
+
+  /** A getter for `e`, or `e` itself when it already is one. */
+  const leaf = (e: Node, parent: Node, scope: Scope): void => {
+    if (e.type === 'Identifier') {
+      const k = scope.lookup(e.name);
+      if (k === Kind.Getter || k === Kind.Derived) return;
+    }
+    wrap(e, '() => (', ')');
+    live++;
+    visit(e, parent, scope);
+    live--;
+  };
+
+  /** `{ a, b: x }` or `[a, b]` as a getter that also exposes the getters of its parts; false for literals with spreads, computed keys or methods. */
+  const parts = (e: Node, scope: Scope): boolean => {
+    if (e.type === 'ObjectExpression' && (e as ObjectExpression).properties.every((p) => p.type === 'Property' && p.kind === 'init' && !p.method && !p.computed)) {
+      wrap(e, '$bag(', ')');
+      for (const p of (e as ObjectExpression).properties) {
+        if (p.type !== 'Property') continue;
+        if (p.shorthand && p.value.type === 'Identifier') {
+          const k = scope.lookup(p.value.name);
+          if (k !== Kind.Getter && k !== Kind.Derived) inserts.push({ pos: p.end, text: `: () => ${p.value.name}` });
+        } else leaf(p.value, p, scope);
+      }
+      return true;
+    }
+    if (e.type === 'ArrayExpression' && e.elements.every((x) => x && x.type !== 'SpreadElement')) {
+      wrap(e, '$tup(', ')');
+      for (const el of e.elements) leaf(el!, e, scope);
+      return true;
+    }
+    return false;
+  };
+
+  /** What a hook returns: one getter. A call of another hook or a memo already is one. */
+  const hookResult = (e: Node, parent: Node, scope: Scope): void => {
+    if (e.type === 'CallExpression') {
+      const fn = getterFn(e);
+      if (isCustomHook(e, scope) || (fn && !TUPLE_FNS.has(fn))) {
+        visit(e, parent, scope);
+        return;
+      }
+      if (TUPLE_FNS.has(fn)) warn(e.start, `A hook returns the \`[state, setState]\` pair of \`${fn}\` as one value; destructure it and return the parts.`);
+    }
+    if (parts(e, scope)) return;
+    leaf(e, parent, scope);
+  };
+
+  /** A hook receives each argument as a getter. */
+  const hookCall = (call: CallExpression, parent: Node | undefined, scope: Scope): void => {
+    for (const a of call.arguments) {
+      if (a.type === 'SpreadElement') fail(a, 'A hook call cannot spread its arguments: each argument is passed as a getter.');
+      else if (!parts(a, scope)) leaf(a, call, scope);
+    }
+    const returned = parent?.type === 'ReturnStatement' || (parent?.type === 'ArrowFunctionExpression' && parent.body === call);
+    const raw = (parent?.type === 'VariableDeclarator' && parent.init === call) || parent?.type === 'ExpressionStatement' || (returned && scope.inHook());
+    if (!raw) inserts.push({ pos: call.end, text: '()', bias: 2 });
   };
 
   /** `parent` is the node's parent in the AST; the walk passes it down because the AST has no parent links. */
@@ -375,7 +611,7 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
         const k = scope.lookup(v.name);
         if (k === Kind.Getter || k === Kind.Derived) {
           inserts.push({ pos: v.end, text: node.shorthand ? `: ${v.name}()` : '()' });
-          if (node.shorthand) shorthand.push({ name: v.name, pos: v.start });
+          if (node.shorthand && !live) shorthand.push({ name: v.name, pos: v.start });
         }
       } else visit(v, node, scope);
       return;
@@ -388,9 +624,33 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
       return;
     }
 
+    // `render(<App />)` mounts its argument inside a root the call creates, so the element is passed as a descriptor.
+    if (dialect && node.type === 'CallExpression' && MOUNT_CALLS.has(node.callee.type === 'Identifier' ? node.callee.name : node.callee.type === 'MemberExpression' && node.callee.property.type === 'Identifier' ? node.callee.property.name : '')) {
+      for (const a of node.arguments) {
+        if (a.type !== 'JSXElement') continue;
+        inserts.push({ pos: a.start, text: ELEMENT_MARK, bias: -1 });
+        descriptors.add(a.openingElement);
+      }
+    }
+
     if (dialect && node.type === 'JSXElement') {
       const only = descriptorChild(node);
       if (only) descriptors.add(only.openingElement);
+    }
+
+    if (dialect && node.type === 'Identifier') {
+      const k = scope.lookup(node.name);
+      // `$prop(bag, ...)`, `$field(arg, ...)`: the lowered code hands over the bag or getter itself.
+      if (parent?.type === 'CallExpression' && parent.callee.type === 'Identifier' && HELPER_CALLS.has(parent.callee.name) && parent.arguments[0] === node) return;
+      if (k === Kind.List && isRead(node, parent)) {
+        wrap(node, '$list(', ')');
+        return;
+      }
+      // A bag used as a value is the object of the values it holds now.
+      if (k === Kind.OptBag && isRead(node, parent) && parent?.type !== 'JSXSpreadAttribute') {
+        wrap(node, '$values(', ')');
+        return;
+      }
     }
 
     if (node.type === 'Identifier') {
@@ -399,6 +659,11 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
       if (!isRead(node, parent) || isSourceArg(node, parent)) return;
       const call = parent?.type === 'CallExpression' && parent.callee === node ? parent : null;
       if (k === Kind.Getter && call && call.arguments.length === 0) return;
+      if (effect && effect.depth > 0 && effect.outer.lookup(node.name) === k && parent?.type !== 'Property') {
+        effect.names.add(node.name);
+        inserts.push({ pos: node.start, text: `${node.name}$e`, del: node.name.length });
+        return;
+      }
       inserts.push({ pos: node.end, text: '()' });
       return;
     }
@@ -425,16 +690,27 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
     }
 
     if (isFunctionLike(node)) {
+      const nested = effect !== null && node !== effect.fn;
+      if (nested) effect!.depth++;
       const inner = new Scope(scope);
+      inner.fn = true;
       if (node.type === 'FunctionExpression' && node.id) inner.vars.set(node.id.name, Kind.Plain);
       declareParams(inner, node, parent);
+      if (dialect && HOOK_NAME.test(hookFnName(node, parent))) {
+        inner.hook = true;
+        inner.component = true;
+        inner.tags ??= collectTags(node);
+      }
       for (const p of node.params) visitPattern(p, node, inner);
       const body = (node as { body?: Node | null }).body;
-      if (!body) return;
-      if (body.type === 'BlockStatement') {
-        declareStatements(inner, body.body);
-        for (const st of body.body) visit(st, body, inner);
-      } else visit(body, node, inner);
+      if (body) {
+        if (body.type === 'BlockStatement') {
+          declareStatements(inner, body.body);
+          for (const st of body.body) visit(st, body, inner);
+        } else if (inner.hook) hookResult(body, node, inner);
+        else visit(body, node, inner);
+      }
+      if (nested) effect!.depth--;
       return;
     }
 
@@ -472,14 +748,90 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
     }
 
     if (node.type === 'VariableDeclarator') {
+      const init = node.init && unwrap(node.init);
+      if (dialect && init?.type === 'CallExpression' && node.id.type !== 'Identifier' && isCustomHook(init, scope)) {
+        // `const [a, b] = useFoo()` reads each part of the hook's value through `$field`.
+        const tmp = `$h${hookUid++}`;
+        const parts: string[] = [];
+        if (node.id.type === 'ArrayPattern') node.id.elements.forEach((el, i) => el && parts.push(`${(el as Identifier).name} = $field(${tmp}, ${i})`));
+        else if (node.id.type === 'ObjectPattern')
+          for (const p of node.id.properties) {
+            if (p.type !== 'Property') continue;
+            const key = p.key.type === 'Identifier' ? p.key.name : String((p.key as { value?: unknown }).value);
+            parts.push(`${(p.value as Identifier).name} = $field(${tmp}, ${JSON.stringify(key)})`);
+          }
+        inserts.push({ pos: node.id.start, text: tmp, del: node.id.end - node.id.start });
+        inserts.push({ pos: node.end, text: `, ${parts.join(', ')}`, bias: 3 });
+        visit(node.init!, node, scope);
+        return;
+      }
       visitPattern(node.id, node, scope);
-      if (node.init) visit(node.init, node, scope);
+      if (node.init) {
+        const quiet = memoized.has(node.init);
+        if (quiet) live++;
+        visit(node.init, node, scope);
+        if (quiet) live--;
+      }
       return;
+    }
+
+    if (dialect && node.type === 'MemberExpression' && !node.computed && node.object.type === 'Identifier' && reactNs.has(node.object.name) && node.property.type === 'Identifier') {
+      const name = node.property.name;
+      if (!REACT_EXPORTS.has(name) && !isTypeOnlyParent(parent))
+        warn(node.start, `\`${node.object.name}.${name}\` is not provided by \`${moduleName}/react\`: dialect: 'react' runs components once and has no reconciler.`);
+    }
+
+    if (dialect && node.type === 'ReturnStatement' && node.argument && scope.inHook()) {
+      hookResult(node.argument, node, scope);
+      return;
+    }
+
+    if (dialect && node.type === 'IfStatement' && !scope.inHook() && scope.fnScope()?.component && returnsEarly(node.consequent) && readsReactive(node.test, node, scope))
+      warn(node.start, 'This early return depends on a prop or state, but a component runs once: the result does not change when the value does. Render the branches in JSX instead, for example `{cond && <A />}`.');
+
+    // React synthetic event methods read the native event.
+    if (dialect && node.type === 'CallExpression' && node.callee.type === 'MemberExpression' && !node.callee.computed && node.callee.property.type === 'Identifier' && node.arguments.length === 0) {
+      const helper = SYNTHETIC_EVENT.get(node.callee.property.name);
+      if (helper) {
+        const target = node.callee.object;
+        inserts.push({ pos: node.start, text: `${helper}(`, bias: -1 });
+        visit(target, node.callee, scope);
+        inserts.push({ pos: target.end, text: ')', del: node.end - target.end, bias: 1 });
+        return;
+      }
+    }
+
+    if (dialect && node.type === 'CallExpression') {
+      const name = calleeName(node);
+      if (UNSUPPORTED_HOOKS.has(name)) warn(node.start, `\`${name}\` needs React's scheduler and is not supported by dialect: 'react'.`);
+      if (name === 'useCallback') {
+        useCallback(node, scope);
+        return;
+      }
+      if (isCustomHook(node, scope)) {
+        hookCall(node, parent, scope);
+        return;
+      }
+      if (EFFECT_HOOKS.has(name)) {
+        const deps = node.arguments[1];
+        if (deps && deps.type !== 'SpreadElement' && !(deps.type === 'Identifier' && deps.name === 'undefined')) wrap(deps, '() => (', ')');
+        const cb = node.arguments[0];
+        if (name !== 'useMemo' && cb && isFunctionLike(cb) && cb.body?.type === 'BlockStatement') {
+          visit(node.callee, node, scope);
+          const outer = effect;
+          const mine = (effect = { fn: cb, outer: scope, depth: 0, names: new Set() });
+          visit(cb, node, scope);
+          effect = outer;
+          if (mine.names.size) inserts.push({ pos: cb.body.start + 1, text: ` ${[...mine.names].map((n) => `const ${n}$e = ${n}();`).join(' ')}` });
+          for (const a of node.arguments.slice(1)) visit(a, node, scope);
+          return;
+        }
+      }
     }
 
     // React-style deps: `useEffect(fn, [a, b])` becomes `useEffect(fn, () => [a(), b()])`, so the
     // listed getters are read inside the effect and tracked instead of being read once here.
-    if (node.type === 'CallExpression' && node.callee.type === 'Identifier' && DEPS_FNS.has(node.callee.name)) {
+    if (!dialect && node.type === 'CallExpression' && node.callee.type === 'Identifier' && DEPS_FNS.has(node.callee.name)) {
       const deps = node.arguments[1];
       if (deps?.type === 'ArrayExpression') inserts.push({ pos: deps.start, text: '() => ' });
     }
@@ -496,6 +848,15 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
     const component = nm.type === 'JSXMemberExpression' || (nm.type === 'JSXIdentifier' && /^[A-Z]/.test(nm.name)) || descriptors.has(node);
     for (const a of node.attributes) {
       if (a.type !== 'JSXSpreadAttribute') {
+        const text = !component && a.name.type === 'JSXIdentifier' && /^(aria|data)-/.test(a.name.name) && a.value?.type === 'JSXExpressionContainer' && a.value.expression.type !== 'JSXEmptyExpression';
+        if (text) wrap((a.value as { expression: Node }).expression, '$str(', ')');
+        if (!component && a.name.type === 'JSXIdentifier' && a.name.name === 'onChange' && a.value?.type === 'JSXExpressionContainer' && a.value.expression.type !== 'JSXEmptyExpression') {
+          const expr = a.value.expression as Node;
+          inserts.push({ pos: a.start, text: '{...$onChange(', del: expr.start - a.start, bias: -1 });
+          visit(expr, a.value, scope);
+          inserts.push({ pos: expr.end, text: ')}', del: a.end - expr.end, bias: 1 });
+          continue;
+        }
         visit(a, node, scope);
         continue;
       }
@@ -543,19 +904,20 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
   };
 
   const top = new Scope(null);
+  top.fn = true;
   declareStatements(top, program.body);
   for (const st of program.body) visit(st, undefined, top);
 
-  if (!inserts.length) return { code, inserts, textual, shorthand };
+  if (!inserts.length) return { code, inserts, textual, shorthand, diagnostics };
   inserts.sort((a, b) => a.pos - b.pos || (a.bias ?? 0) - (b.bias ?? 0));
   let out = '';
   let last = 0;
   for (const ins of inserts) {
     out += code.slice(last, ins.pos) + ins.text;
-    last = ins.pos;
+    last = ins.pos + (ins.del ?? 0);
   }
   out += code.slice(last);
-  return { code: out, inserts, textual, shorthand };
+  return { code: out, inserts, textual, shorthand, diagnostics };
 }
 
 /** Maps an offset in unwrapped code back to the original text. */
@@ -565,7 +927,7 @@ export function toOriginal(pos: number, inserts: readonly Insert[]): number {
     const at = ins.pos + shift;
     if (at >= pos) break;
     if (pos < at + ins.text.length) return ins.pos;
-    shift += ins.text.length;
+    shift += ins.text.length - (ins.del ?? 0);
   }
   return pos - shift;
 }

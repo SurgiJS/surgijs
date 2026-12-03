@@ -2,7 +2,7 @@ import type { Expression, JSXAttribute, JSXAttributeItem, JSXChild, JSXElement, 
 import { forEachChild, parse, type FunctionNode, type Node, type NodeOf } from './ast.ts';
 import { encodeMap, lineCol, lineStarts } from './map.ts';
 import { cleanText, decodeEntities } from './jsx-text.ts';
-import { DIALECT_HELPERS, descriptorChild, lowerReactComponents } from './dialect.ts';
+import { DIALECT_HELPERS, ELEMENT_MARK, descriptorChild, lowerReactComponents } from './dialect.ts';
 import { ReactCompiler } from './react.ts';
 import { toOriginal, unwrapGetterReads } from './values.ts';
 
@@ -297,6 +297,7 @@ class Compiler {
   jsx(node: Jsx): string {
     if (node.type === 'JSXFragment') return this.fragment(node.children);
     const name = this.tagName(node);
+    if (this.dialect && !this.ssr && this.src.startsWith(ELEMENT_MARK, node.start - ELEMENT_MARK.length)) return this.component(node, name, true);
     if (isComponentName(name)) return this.component(node, name);
     return this.ssr ? this.ssrElement(node) : this.element(node);
   }
@@ -879,8 +880,8 @@ export function compile(code: string, options: CompileOptions = {}): CompileResu
   const ssr = options.generate === 'ssr';
   const moduleName = options.moduleName ?? '@surgijs/core';
   const input = code;
-  if (dialect) code = lowerReactComponents(code, filename).code;
-  const unwrapped = unwrapGetterReads(code, filename, dialect);
+  if (dialect) code = lowerReactComponents(code, filename, moduleName).code;
+  const unwrapped = unwrapGetterReads(code, filename, dialect, moduleName);
   const origStarts = lineStarts(code);
   const warnings = unwrapped.shorthand.map(({ name, pos }): CompileWarning => {
     const [line, column] = lineCol(origStarts, pos);
@@ -892,6 +893,10 @@ export function compile(code: string, options: CompileOptions = {}): CompileResu
       column,
     };
   });
+  for (const { message, pos } of unwrapped.diagnostics) {
+    const [line, column] = lineCol(origStarts, pos);
+    warnings.push({ message, line: line + 1, column });
+  }
   const src = unwrapped.code;
   const program = parse(filename, src);
   const c = new Compiler(src, ssr, unwrapped.textual, dialect);
