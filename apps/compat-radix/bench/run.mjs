@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * `pnpm --filter @surgijs/compat-radix bench [--rows N] [--runs N] [--rounds N]`: builds bench/app.tsx with Radix
+ * `pnpm --filter @surgijs/compat-radix bench [--hooks] [--rows N] [--runs N] [--rounds N]`: builds bench/app.tsx with Radix
  * Primitives twice, minified for production: React 19 with the standard automatic JSX transform, and
  * @surgijs/compat with @surgijs/compiler (`target: 'react'`, templates on). Each bundle runs in
  * headless Chrome; the table lists median milliseconds per operation.
@@ -26,6 +26,7 @@ const option = (name, fallback) => {
   const i = args.indexOf(`--${name}`);
   return i === -1 ? fallback : Number(args[i + 1]);
 };
+const hooks = args.includes('--hooks');
 const rows = option('rows', 200);
 const runs = option('runs', 15);
 const rounds = option('rounds', 4);
@@ -35,6 +36,30 @@ const median = (xs) => {
   const m = s.length >> 1;
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
+
+const core = join(here, '../../../packages/surgijs/src');
+const native = join(here, '../native');
+
+/** `react` is `@surgijs/core/react`; the compiler's React dialect does the rest. */
+const nativeRuntime = () => ({
+  name: 'native-runtime',
+  setup(b) {
+    const files = {
+      react: join(core, 'react.ts'),
+      'react-dom': join(native, 'react-dom.ts'),
+      'react-dom/client': join(native, 'react-dom-client.ts'),
+      '@radix-ui/react-slot': join(native, 'slot.ts'),
+      '@surgijs/core': join(core, 'index.ts'),
+      '@surgijs/core/internal': join(core, 'internal.ts'),
+      '@surgijs/core/react': join(core, 'react.ts'),
+    };
+    b.onResolve({ filter: /^(react(-dom)?(\/client)?|@radix-ui\/react-slot|@surgijs\/core(\/internal|\/react)?)$/ }, (a) => ({ path: files[a.path] }));
+    b.onResolve({ filter: /^@radix-ui\/react-/ }, (a) => {
+      if (a.importer.startsWith(radixDir)) return undefined;
+      return { path: join(radixDir, 'packages/react', a.path.slice('@radix-ui/react-'.length), 'src/index.ts') };
+    });
+  },
+});
 
 const COMPAT_ENTRIES = {
   react: 'index.ts',
@@ -64,14 +89,19 @@ const runtime = (kind) => ({
 
 async function bundle(kind) {
   const { default: surgi } = await import('../../../packages/compiler/src/esbuild.ts');
-  const plugins = [runtime(kind)];
+  const plugins = [kind === 'native' ? nativeRuntime() : runtime(kind)];
+  if (kind === 'native') {
+    plugins.push(
+      surgi({ dialect: 'react', include: (path) => !path.includes('/node_modules/') && !path.startsWith(native) && !path.startsWith(core) }),
+    );
+  }
   if (kind === 'surgijs') {
     plugins.push(
       surgi({ target: 'react', moduleName: 'react', templates: true, include: (path) => !path.includes('/node_modules/') }),
     );
   }
   const result = await build({
-    entryPoints: [join(here, 'app.tsx')],
+    entryPoints: [join(here, hooks ? 'app-hooks.tsx' : 'app.tsx')],
     bundle: true,
     write: false,
     minify: true,
@@ -163,9 +193,10 @@ async function runCase(origin, name) {
 
 async function main() {
   if (!existsSync(join(radixDir, 'node_modules'))) setup();
+  const second = hooks ? 'native' : 'surgijs';
   const files = new Map([
     ['react', await bundle('react')],
-    ['surgijs', await bundle('surgijs')],
+    [second, await bundle(second)],
   ]);
   const server = await serve(files);
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -190,9 +221,9 @@ async function main() {
       await new Promise((r) => setTimeout(r, 100));
     }
     // Rounds alternate the runtimes so neither always runs in the first tab.
-    const samples = { react: [], surgijs: [] };
+    const samples = { react: [], [second]: [] };
     for (let round = 0; round < rounds; round++) {
-      const order = round % 2 ? ['surgijs', 'react'] : ['react', 'surgijs'];
+      const order = round % 2 ? [second, 'react'] : ['react', second];
       for (const name of order) samples[name].push(await runCase(origin, name));
     }
     const ops = Object.keys(samples.react[0]);
@@ -204,9 +235,9 @@ async function main() {
     console.log(['runtime', ...ops, 'gzip KB'].join('\t'));
     for (const [name, r] of Object.entries(results)) {
       const gzip = (gzipSync(files.get(name)).length / 1024).toFixed(1);
-      console.log([name === 'react' ? 'React 19' : 'SurgiJS compat', ...ops.map((op) => r[op].toFixed(2)), gzip].join('\t'));
+      console.log([name === 'react' ? 'React 19' : name === 'native' ? 'SurgiJS native' : 'SurgiJS compat', ...ops.map((op) => r[op].toFixed(2)), gzip].join('\t'));
     }
-    console.log(['ratio', ...ops.map((op) => (results.surgijs[op] / results.react[op]).toFixed(2))].join('\t'));
+    console.log(['ratio', ...ops.map((op) => (results[second][op] / results.react[op]).toFixed(2))].join('\t'));
   } finally {
     server.close();
     const exited = new Promise((resolve) => chrome.once('exit', resolve));

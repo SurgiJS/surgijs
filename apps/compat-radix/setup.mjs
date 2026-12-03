@@ -60,7 +60,7 @@ export default defineConfig({
       { find: /^@surgijs\\/core\\/internal$/, replacement: join(core, 'internal.ts') },
       { find: /^@surgijs\\/core$/, replacement: join(core, 'index.ts') },
       { find: /^@radix-ui\\/react-slot$/, replacement: join(native, 'slot.ts') },
-      { find: /^react$/, replacement: join(native, 'react.ts') },
+      { find: /^@surgijs\\/core\\/react$/, replacement: join(core, 'react.ts') },
       { find: /^react-dom$/, replacement: join(native, 'react-dom.ts') },
       { find: /^@testing-library\\/react$/, replacement: join(native, 'testing-library.ts') },
       { find: /^@testing-library\\/dom$/, replacement: join(process.cwd(), 'node_modules/@testing-library/dom') },
@@ -72,7 +72,7 @@ export default defineConfig({
     name: 'native',
     setupFiles: ['./scripts/setup-tests.ts'],
     environment: 'jsdom',
-    include: ['packages/react/{label,separator}/src/**/*.test.tsx'],
+    include: ['packages/react/{label,separator,toggle,switch}/src/**/*.test.tsx'],
   },
 });
 `;

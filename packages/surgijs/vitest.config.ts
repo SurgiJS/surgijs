@@ -3,7 +3,7 @@ import { workspaceSources } from '../../tools/vite-workspace.ts';
 import surgi from '../compiler/src/vite.ts';
 
 export default defineProject({
-  plugins: [surgi()],
+  plugins: [surgi({ include: (id) => /\.[jt]sx$/.test(id) && !id.endsWith('.react.tsx') }), surgi({ dialect: 'react', include: /\.react\.tsx$/ })],
   ...workspaceSources,
   esbuild: { jsx: 'preserve' },
   test: {

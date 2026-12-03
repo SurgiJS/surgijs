@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRoot, createSignal, flush } from '@surgijs/core';
-import { box, createRef, dyn, el, forwardRef, insert, isElement, lazy, prop, rest, thunks, unbag, type PropsBag } from '@surgijs/core/internal';
+import { bag, box, change, createRef, dyn, el, forwardRef, insert, isElement, lazy, persist, prevented, prop, rest, restArg, stopped, str, thunks, tup, unbag, field, list, none, values, type PropsBag } from '@surgijs/core/internal';
 
 describe('dialect helpers', () => {
   it('reads a prop through its getter and falls back while it is undefined', () => {
@@ -84,5 +84,93 @@ describe('dialect helpers', () => {
     tag[1]('b');
     flush();
     expect(host.innerHTML).toBe('<b title="t">x</b>');
+  });
+});
+
+describe('hook helpers', () => {
+  it('hands a literal argument over as the getters of its parts', () => {
+    const a = createSignal(1);
+    const arg = bag({ a: a[0], b: () => 2 });
+    expect(arg()).toEqual({ a: 1, b: 2 });
+    expect(field(arg, 'a')).toBe(a[0]);
+    expect(field(arg, 'missing')()).toBeUndefined();
+    expect(field(arg, 'missing', () => 'd')()).toBe('d');
+    expect(field(arg)).toBe(arg);
+    const pair = tup([a[0], () => 'x']);
+    expect(pair()).toEqual([1, 'x']);
+    expect(field(pair, 1)()).toBe('x');
+    a[1](5);
+    expect(arg().a).toBe(5);
+  });
+
+  it('reads a part of an argument that is not a literal through a memo that follows it', () => {
+    const value = createSignal<{ a?: number }>({});
+    const a = field(value[0], 'a', () => 7);
+    expect(a()).toBe(7);
+    value[1]({ a: 1 });
+    expect(a()).toBe(1);
+    expect(none()).toBeUndefined();
+  });
+
+  it('keeps the rest of an argument and the list of rest arguments live', () => {
+    const arg = bag({ a: () => 1, b: () => 2 });
+    expect(restArg(arg, ['a']).b()).toBe(2);
+    expect(restArg(arg, ['a']).a).toBeUndefined();
+    const s = createSignal(1);
+    expect(list([s[0], () => 2])).toEqual([1, 2]);
+    expect(values({ ref: createRef() as never, a: () => 1 }).a).toBe(1);
+  });
+
+  it('writes booleans as text and reads React synthetic event state from the native event', () => {
+    expect(str(true)).toBe('true');
+    expect(str(false)).toBe('false');
+    expect(str(null)).toBe(null);
+    const e = new Event('click', { cancelable: true });
+    expect(stopped(e)).toBe(false);
+    e.stopPropagation();
+    e.preventDefault();
+    expect(stopped(e)).toBe(true);
+    expect(prevented(e)).toBe(true);
+    expect(persist()).toBeUndefined();
+  });
+});
+
+describe('React onChange listeners', () => {
+  function mount(handler: (e: Event) => void) {
+    const form = document.body.appendChild(document.createElement('form'));
+    const input = form.appendChild(document.createElement('input'));
+    const box = form.appendChild(document.createElement('input'));
+    box.type = 'checkbox';
+    createRoot(() => {
+      const listeners = change(handler);
+      for (const k in listeners) form.addEventListener(k.slice(3), listeners[k] as EventListener, true);
+    });
+    return { form, input, box };
+  }
+
+  it('fires once per changed value for text and checkboxes, and ignores events that do not bubble', () => {
+    const seen: string[] = [];
+    const { input, box } = mount((e) => seen.push((e.target as HTMLInputElement).type));
+    input.value = 'a';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    box.click();
+    box.dispatchEvent(new Event('click', { bubbles: false }));
+    expect(seen).toEqual(['text', 'checkbox']);
+  });
+
+  it('reports a change a descendant stops from bubbling', () => {
+    const seen: boolean[] = [];
+    const { box } = mount((e) => seen.push((e.target as HTMLInputElement).checked));
+    box.addEventListener('click', (e) => e.stopPropagation());
+    box.click();
+    expect(seen).toEqual([true]);
+  });
+
+  it('unbag turns an onChange getter into the same listeners', () => {
+    const out = unbag({ onChange: () => () => {} });
+    expect(out.onChange).toBeUndefined();
+    expect(Object.keys(out).sort()).toEqual(['on:change', 'on:click', 'on:input', 'onChange']);
   });
 });

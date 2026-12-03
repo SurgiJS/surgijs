@@ -44,11 +44,33 @@ compile(source, { filename: 'button.tsx', target: 'react', moduleName: '@surgijs
 | `<Button><a /></Button>` | the only element child of a component is an element descriptor, `el(type, props)`, so a component such as `Slot` can render it with more props |
 | `props = unwrap(props)` on a destructured prop | the prop becomes a getter of the new value |
 
-Props must be destructured at the top of the component or read as `props.name`; nested patterns and computed keys throw a `SyntaxError`. The helpers the output calls (`prop`, `rest`, `memo`, `dyn`, `lazy`, `thunks`, `unbag`, `box`, `el`, `forwardRef`, `createRef`) live in `@surgijs/core/internal`, which is not part of the semver contract: compile and run with the same version of `@surgijs/core`.
+Props must be destructured at the top of the component or read as `props.name`; nested patterns and computed keys throw a `SyntaxError`. The helpers the output calls (`prop`, `rest`, `memo`, `dyn`, `lazy`, `thunks`, `unbag`, `box`, `el`, `forwardRef`, `createRef`, `bag`, `tup`, `field`, `restArg`, `list`, `values`, `str`, `change`) live in `@surgijs/core/internal`, which is not part of the semver contract: compile and run with the same version of `@surgijs/core`.
 
 ```ts
 compile(source, { filename: 'label.tsx', dialect: 'react' });
 ```
+
+### Hooks
+
+`import … from 'react'` in a compiled file resolves to `@surgijs/core/react`, a tree-shakeable module with the React names: `useState` returns a signal, `useRef` a stable `{ current }` object, `useMemo` a memo, `useEffect` / `useLayoutEffect` / `useInsertionEffect` one effect, plus `useReducer`, `useId`, `createContext`, `useContext`, `forwardRef`, `createRef`, `memo` and `startTransition` (which runs its callback at once). There is no scheduler and no reconciler: a component runs once.
+
+| React source | Output |
+| --- | --- |
+| `useEffect(fn, [a, b])`, `useMemo(fn, [a, b])` | the dependencies are tracked, `fn` runs untracked; `[]` runs once |
+| `useCallback(fn, deps)` | `fn` itself; it reads the latest values when called |
+| a closure an effect creates, such as its cleanup | reads the values of the run that created it, as in React |
+| `function useX({ a, b }, c)` and `const useX = …` | the hook takes its arguments as getters, so a value that changes reaches the hook without calling it again |
+| `const [x, setX] = useX({ a })`, `const { v } = useX(a)` | `x` and `v` are getters of the part the hook returns |
+| `aria-*` and `data-*` attributes on an element | a boolean is written as `"true"` or `"false"` |
+| `onChange` on an element | fires for the form controls below it, on `input` for text, `click` for a checkbox or radio and `change` otherwise, when their value changes |
+| `event.isPropagationStopped()`, `event.isDefaultPrevented()`, `event.persist()` | read the native event |
+| a ref callback that returns a function | the function runs when the element's owner is disposed |
+
+A custom hook is any function or `const` arrow named `use…` in the file, and the same rewrite applies to hooks in dependencies when they are compiled with the dialect, so a hook such as Radix's `useControllableState` compiles unchanged. A hook that returns an object or array literal hands its parts over as getters; any other result is a getter of the value.
+
+The compiler reports what the model cannot keep: `useTransition`, `useDeferredValue`, `useSyncExternalStore`, `useImperativeHandle`, `useOptimistic`, `useActionState`, `use`, an early `return` that depends on a prop or state, and `React.*` members `@surgijs/core/react` lacks. These are warnings; patterns it cannot lower, such as a nested destructuring pattern of a hook result, throw a `SyntaxError` with `file:line`.
+
+`render(<App />)` and `rerender(<App />)` (testing libraries) receive the element as a descriptor, so the mounting helper creates it inside its own root.
 
 ## @surgijs/compiler/vite
 
