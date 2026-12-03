@@ -22,6 +22,8 @@ export interface SurgiVitePluginOptions {
   target?: 'surgijs' | 'react';
   /** `staticElement` templates for `target: 'react'`, see `CompileOptions.templates`. */
   templates?: boolean;
+  /** Source dialect, see `CompileOptions.dialect`. `'react'` compiles React-style components to `@surgijs/core`. */
+  dialect?: 'react';
 }
 
 export interface SourceMapV3 {
@@ -136,6 +138,7 @@ export default function surgi(options: SurgiVitePluginOptions = {}): SurgiVitePl
             ...(options.moduleName ? { moduleName: options.moduleName } : {}),
             ...(generate ? { generate } : {}),
             ...(react ? { target: 'react' as const, templates: options.templates ?? false } : {}),
+            ...(options.dialect ? { dialect: options.dialect } : {}),
           })
         : null;
       for (const w of result?.warnings ?? []) this?.warn(w.message, { line: w.line, column: w.column });
