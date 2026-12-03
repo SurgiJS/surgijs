@@ -5,10 +5,14 @@
   "description": "Builds Radix UI primitives with @surgijs/compiler (target 'react') on @surgijs/compat and runs the Radix test suite.",
   "scripts": {
     "setup": "node setup.mjs",
-    "test": "node run.mjs"
+    "test": "node run.mjs",
+    "bench": "node bench/run.mjs"
   },
   "devDependencies": {
     "@surgijs/compat": "workspace:*",
-    "@surgijs/compiler": "workspace:*"
+    "@surgijs/compiler": "workspace:*",
+    "esbuild": "^0.25.12",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }
