@@ -1,0 +1,19 @@
+{
+  "name": "react-dom",
+  "version": "19.3.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "react-server": "./react-server.js",
+      "default": "./index.js"
+    },
+    "./client": "./client.js",
+    "./server": "./server.js",
+    "./server.browser": "./server.js",
+    "./server.node": "./server.js",
+    "./server.edge": "./server.js",
+    "./test-utils": "./test-utils.js",
+    "./package.json": "./package.json"
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "name": "@surgijs/compat",
+  "version": "0.0.0",
+  "private": true,
+  "description": "React-compatible runtime for JSX compiled by @surgijs/compiler with target 'react': hooks, reconciler, synthetic events, SSR and hydration.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SurgiJS/surgijs.git",
+    "directory": "packages/compat"
+  },
+  "exports": {
+    ".": {
+      "@surgijs/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./jsx-runtime": {
+      "@surgijs/source": "./src/jsx-runtime.ts",
+      "types": "./dist/jsx-runtime.d.ts",
+      "import": "./dist/jsx-runtime.js"
+    },
+    "./jsx-dev-runtime": {
+      "@surgijs/source": "./src/jsx-runtime.ts",
+      "types": "./dist/jsx-runtime.d.ts",
+      "import": "./dist/jsx-runtime.js"
+    },
+    "./dom": {
+      "@surgijs/source": "./src/dom.ts",
+      "types": "./dist/dom.d.ts",
+      "import": "./dist/dom.js"
+    },
+    "./client": {
+      "@surgijs/source": "./src/client.ts",
+      "types": "./dist/client.d.ts",
+      "import": "./dist/client.js"
+    },
+    "./server": {
+      "@surgijs/source": "./src/server.ts",
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
+    },
+    "./test-utils": {
+      "@surgijs/source": "./src/test-utils.ts",
+      "types": "./dist/test-utils.d.ts",
+      "import": "./dist/test-utils.js"
+    },
+    "./react-server": {
+      "@surgijs/source": "./src/react-server.ts",
+      "types": "./dist/react-server.d.ts",
+      "import": "./dist/react-server.js"
+    },
+    "./dom-server-components": {
+      "@surgijs/source": "./src/dom-server-components.ts",
+      "types": "./dist/dom-server-components.d.ts",
+      "import": "./dist/dom-server-components.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@surgijs/compiler": "workspace:*",
+    "happy-dom": "^20.0.10"
+  }
+}

@@ -54,6 +54,24 @@ importers:
         specifier: ^7.4.13
         version: 7.4.13(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
 
+  apps/compat-radix:
+    devDependencies:
+      '@surgijs/compat':
+        specifier: workspace:*
+        version: link:../../packages/compat
+      '@surgijs/compiler':
+        specifier: workspace:*
+        version: link:../../packages/compiler
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+
   apps/docs:
     devDependencies:
       '@surgijs/compiler':
@@ -243,6 +261,15 @@ importers:
       astro:
         specifier: ^7.4.13
         version: 7.4.13(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
+
+  packages/compat:
+    devDependencies:
+      '@surgijs/compiler':
+        specifier: workspace:*
+        version: link:../compiler
+      happy-dom:
+        specifier: ^20.0.10
+        version: 20.14.6
 
   packages/compiler:
     dependencies:

@@ -14,9 +14,11 @@ SurgiJS compiles JSX/TSX into standard Web Components: the compiler hoists stati
 | `packages/router` | `@surgijs/router` | Framework-agnostic router: typed params and query, guards, loaders, history drivers, SSR snapshot, store integration; adapters for SurgiJS, React, Vue, Svelte and Angular. `@surgijs/core` and `@surgijs/store` are optional peers. |
 | `packages/testing` | `@surgijs/testing` | Test helpers for Vitest and happy-dom: `render`, `fireEvent`, `flush`, DOM stubs. `@surgijs/core` is a peer. |
 | `packages/ui` | `@surgijs/ui` | Accessible web components. `@surgijs/core` is a peer. |
+| `packages/compat` | `@surgijs/compat` | Private, experimental. React 19-compatible runtime (`react`, `react-dom`, `client`, `server`, `test-utils` entries) for JSX compiled with `target: 'react'`. Zero dependencies. |
 | `apps/docs` | private | VitePress documentation. |
 | `apps/playground` | private | Examples used by runtime tests and docs. |
 | `apps/e2e` | private | Playwright suite for integrations: Astro and Next.js examples, Vue and Angular fixtures. |
+| `apps/compat-radix` | private | Clones Radix Primitives at a pinned commit, compiles it with `target: 'react'` on `@surgijs/compat` and runs the Radix test suite (`pnpm --filter @surgijs/compat-radix test`); `bench` compares the same Radix app on React 19 and on compat in headless Chrome. |
 | `apps/storybook` | private | Stories for `@surgijs/ui` and the Playwright suite in `e2e/`. |
 | `bench` | private | Benchmark against other libraries. |
 
@@ -30,7 +32,7 @@ pnpm size             # gzip budgets
 pnpm build            # tsup builds of packages/*
 ```
 
-Run all four before every commit. One package: `pnpm vitest run --project <name>` with `compiler`, `surgijs`, `store`, `router`, `ui`, `astro` or `testing`; add a file path to narrow it. Other scripts (`dev`, `docs:dev`, `storybook`, `test:e2e`, `test:e2e:integrations`, `bench`) are in the root `package.json`.
+Run all four before every commit. One package: `pnpm vitest run --project <name>` with `compiler`, `surgijs`, `store`, `router`, `ui`, `astro`, `testing` or `compat`; add a file path to narrow it. Other scripts (`dev`, `docs:dev`, `storybook`, `test:e2e`, `test:e2e:integrations`, `bench`) are in the root `package.json`.
 
 ## Rules
 
@@ -38,6 +40,7 @@ Run all four before every commit. One package: `pnpm vitest run --project <name>
 - `@surgijs/core` stays dependency-free and `sideEffects: false`: no imports from outside the package, no top-level side effects. CI fails on any entry in its `dependencies`.
 - Size budgets live in `packages/surgijs/scripts/bundle.mjs`. A change that grows a bundle needs a reason; when a limit must rise, set it tight to the measured size. A limit that grows by more than 1% needs a `Size growth: <reason>` line in the PR description; CI (`tools/check-size-growth.mjs`) fails without it.
 - Compiler output must keep every dynamic expression as a direct binding and escape emitted HTML and attributes.
+- `@surgijs/compat` follows React 19 behavior, not SurgiJS semantics, and has no dependencies. A change to it or to the compiler's `react` target keeps the Radix suite in `apps/compat-radix` passing; Radix sources stay unmodified.
 - UI components: view in `<name>.view.tsx` (runs on the server too, so no DOM access during render), CSS in `<name>.styles.ts` without `<`, `>`, `&`, `"`, every visual value through a `--s-<component>-*` custom property defaulting to a `themes.css` token. A new component also gets unit and SSR tests, a story, and a docs page in `apps/docs/ui`.
 - After changing `defineComponent` calls or props interfaces in `packages/ui`, run `pnpm --filter @surgijs/ui generate`. It rewrites `custom-elements.json`, `src/react.ts` and `src/vue.ts`; do not edit them by hand.
 - Screenshot baselines in `apps/storybook/e2e/__screenshots__` come only from `pnpm test:e2e:update` (Docker or Podman), never from a host Playwright run.

@@ -1,7 +1,11 @@
 import type { Expression, JSXAttribute, JSXAttributeItem, JSXChild, JSXElement, JSXFragment } from 'oxc-parser';
 import { forEachChild, parse, type FunctionNode, type Node, type NodeOf } from './ast.ts';
 import { encodeMap, lineCol, lineStarts } from './map.ts';
+import { cleanText, decodeEntities } from './jsx-text.ts';
+import { ReactCompiler } from './react.ts';
 import { toOriginal, unwrapGetterReads } from './values.ts';
+
+export { decodeEntities } from './jsx-text.ts';
 
 export { unwrapGetterReads, GETTER_FNS, toOriginal, type Insert, type ShorthandRead, type UnwrapResult } from './values.ts';
 
@@ -15,6 +19,17 @@ export interface CompileOptions {
   generate?: 'dom' | 'ssr';
   /** Emit a source map (default `true`). */
   sourceMap?: boolean;
+  /**
+   * `'surgijs'` (default) compiles to templates and bindings for `@surgijs/core`. `'react'` keeps
+   * React semantics: it emits `<moduleName>/jsx-runtime` calls (`moduleName` defaults to `react`)
+   * and hoists constant host elements to module scope.
+   */
+  target?: 'surgijs' | 'react';
+  /**
+   * With `target: 'react'`, turns static host subtrees inside host elements into `staticElement`
+   * templates. Needs a runtime that exports `staticElement` from its `jsx-runtime`, such as `@surgijs/compat`.
+   */
+  templates?: boolean;
 }
 
 export interface CompileWarning {
@@ -69,42 +84,6 @@ const FLOW_WHEN = new Set(['Show', 'Match']);
 const BUILTIN = new Set(['For', 'Show', 'Switch', 'Match', 'ErrorBoundary', 'Portal']);
 
 const TEXT_METHODS = new Set(['toString', 'toFixed', 'toPrecision', 'toLocaleString', 'toUpperCase', 'toLowerCase', 'trim', 'padStart', 'padEnd', 'join', 'repeat']);
-
-const ENTITIES: Record<string, string> = {
-  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', copy: '©', reg: '®', trade: '™', hellip: '…',
-  mdash: '—', ndash: '–', times: '×', divide: '÷', laquo: '«', raquo: '»', middot: '·', bull: '•', larr: '←',
-  rarr: '→', uarr: '↑', darr: '↓', harr: '↔', euro: '€', pound: '£', yen: '¥', cent: '¢', deg: '°', plusmn: '±',
-  sect: '§', para: '¶', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', hearts: '♥', check: '✓', ensp: '\u2002',
-  emsp: '\u2003', thinsp: '\u2009', zwj: '\u200d', zwnj: '\u200c',
-};
-
-export function decodeEntities(s: string): string {
-  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (m, e: string) => {
-    if (e[0] === '#') {
-      const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : m;
-    }
-    return ENTITIES[e] ?? m;
-  });
-}
-
-/** JSX text whitespace rules shared by Babel and React. */
-function cleanText(value: string): string {
-  const lines = value.split(/\r\n|\n|\r/);
-  let lastNonEmpty = 0;
-  for (let i = 0; i < lines.length; i++) if (/[^ \t]/.test(lines[i]!)) lastNonEmpty = i;
-  let out = '';
-  for (let i = 0; i < lines.length; i++) {
-    let line = lines[i]!.replace(/\t/g, ' ');
-    if (i !== 0) line = line.replace(/^[ ]+/, '');
-    if (i !== lines.length - 1) line = line.replace(/[ ]+$/, '');
-    if (line) {
-      if (i !== lastNonEmpty) line += ' ';
-      out += line;
-    }
-  }
-  return out;
-}
 
 const escText = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const RAW = new Set(['style', 'script']);
@@ -877,6 +856,7 @@ class Compiler {
  */
 export function compile(code: string, options: CompileOptions = {}): CompileResult {
   if (!/<[A-Za-z>]/.test(code)) return { code, changed: false, warnings: [] };
+  if (options.target === 'react') return compileReact(code, options);
   const filename = options.filename ?? 'input.tsx';
   const ssr = options.generate === 'ssr';
   const moduleName = options.moduleName ?? '@surgijs/core';
@@ -895,13 +875,6 @@ export function compile(code: string, options: CompileOptions = {}): CompileResu
   const src = unwrapped.code;
   const program = parse(filename, src);
   const c = new Compiler(src, ssr, unwrapped.textual);
-
-  interface Chunk {
-    text: string;
-    /** Offset in `src` the chunk starts from; generated chunks map every line to it. */
-    at: number;
-    copy: boolean;
-  }
   const chunks: Chunk[] = [];
   let pos = 0;
   const find = (n: Node): void => {
@@ -916,22 +889,45 @@ export function compile(code: string, options: CompileOptions = {}): CompileResu
   find(program);
   if (!chunks.length && !unwrapped.inserts.length) return { code, changed: false, warnings };
   chunks.push({ text: src.slice(pos), at: pos, copy: true });
-
-  if (c.events.size) c.h('delegate');
-  const head: string[] = [];
-  if (c.helpers.size) {
-    const names = [...c.helpers].map(([name, alias]) => `${name} as ${alias}`).join(', ');
-    head.push(`import { ${names} } from ${JSON.stringify(`${moduleName}/${ssr ? 'server' : 'internal'}`)};`);
-  }
-  head.push(...c.templates, ...c.hoistedLines);
-  const prefix = head.length ? head.join('\n') + '\n' : '';
-  const body = chunks.map((ch) => ch.text).join('');
+  const lines = head();
   const suffix = c.events.size ? `\n_$delegate(${JSON.stringify([...c.events])});\n` : '';
-  const out = prefix + body + suffix;
+  return assemble(code, filename, options, chunks, unwrapped.inserts, lines, warnings, suffix);
 
+  function head(): string[] {
+    if (c.events.size) c.h('delegate');
+    const lines: string[] = [];
+    if (c.helpers.size) {
+      const names = [...c.helpers].map(([name, alias]) => `${name} as ${alias}`).join(', ');
+      lines.push(`import { ${names} } from ${JSON.stringify(`${moduleName}/${ssr ? 'server' : 'internal'}`)};`);
+    }
+    lines.push(...c.templates, ...c.hoistedLines);
+    return lines;
+  }
+}
+
+interface Chunk {
+  text: string;
+  /** Offset in the parsed source the chunk starts from; generated chunks map every line to it. */
+  at: number;
+  copy: boolean;
+}
+
+function assemble(
+  code: string,
+  filename: string,
+  options: CompileOptions,
+  chunks: Chunk[],
+  inserts: Parameters<typeof toOriginal>[1],
+  head: string[],
+  warnings: CompileWarning[],
+  suffix = '',
+): CompileResult {
+  const prefix = head.length ? head.join('\n') + '\n' : '';
+  const out = prefix + chunks.map((ch) => ch.text).join('') + suffix;
   const result: CompileResult = { code: out, changed: true, warnings };
   if (options.sourceMap === false) return result;
 
+  const origStarts = lineStarts(code);
   const lines: ([number, number] | null)[] = [];
   const prefixLines = prefix.split('\n').length - 1;
   for (let i = 0; i < prefixLines; i++) lines.push(null);
@@ -940,7 +936,7 @@ export function compile(code: string, options: CompileOptions = {}): CompileResu
     for (let i = 0; i <= ch.text.length; i++) {
       if (atLineStart && i < ch.text.length) {
         const srcPos = ch.copy ? ch.at + i : ch.at;
-        lines.push(lineCol(origStarts, toOriginal(srcPos, unwrapped.inserts)));
+        lines.push(lineCol(origStarts, toOriginal(srcPos, inserts)));
         atLineStart = false;
       }
       if (i < ch.text.length && ch.text.charCodeAt(i) === 10) atLineStart = true;
@@ -948,4 +944,28 @@ export function compile(code: string, options: CompileOptions = {}): CompileResu
   }
   result.map = encodeMap(filename, code, lines);
   return result;
+}
+
+function compileReact(code: string, options: CompileOptions): CompileResult {
+  const filename = options.filename ?? 'input.tsx';
+  const moduleName = options.moduleName ?? 'react';
+  const program = parse(filename, code);
+  const c = new ReactCompiler(code, options.templates ?? false);
+  const chunks: Chunk[] = [];
+  let pos = 0;
+  const find = (n: Node): void => {
+    if (isJsx(n)) {
+      chunks.push({ text: code.slice(pos, n.start), at: pos, copy: true });
+      chunks.push({ text: c.jsx(n), at: n.start, copy: false });
+      pos = n.end;
+      return;
+    }
+    forEachChild(n, find);
+  };
+  find(program);
+  if (!chunks.length) return { code, changed: false, warnings: [] };
+  chunks.push({ text: code.slice(pos), at: pos, copy: true });
+  const names = [...c.helpers].map(([name, alias]) => `${name} as ${alias}`).join(', ');
+  const head = [`import { ${names} } from ${JSON.stringify(`${moduleName}/jsx-runtime`)};`, ...c.hoistedLines];
+  return assemble(code, filename, options, chunks, [], head, []);
 }
