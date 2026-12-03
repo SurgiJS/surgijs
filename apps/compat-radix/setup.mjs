@@ -72,7 +72,7 @@ export default defineConfig({
     name: 'native',
     setupFiles: ['./scripts/setup-tests.ts'],
     environment: 'jsdom',
-    include: ['packages/react/{label,separator,toggle,switch}/src/**/*.test.tsx'],
+    include: [process.env.NATIVE_ALL ? 'packages/react/*/src/**/*.test.tsx' : 'packages/react/{aspect-ratio,label,progress,separator,switch,toggle,use-controllable-state,visually-hidden}/src/**/*.test.tsx'],
   },
 });
 `;

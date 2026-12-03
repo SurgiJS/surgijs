@@ -85,6 +85,8 @@ class Scope {
   hook = false;
   /** Hooks declared in this scope, which a call reaches even when they are named like a React hook. */
   readonly hooks = new Set<string>();
+  /** Names bound to a member of the React namespace picked by a computed key, such as `React[' useId '.trim()]`: called like React's own hooks. */
+  readonly aliases = new Set<string>();
   constructor(parent: Scope | null) {
     this.parent = parent;
   }
@@ -94,6 +96,10 @@ class Scope {
       if (k !== undefined) return k;
     }
     return Kind.Plain;
+  }
+  isReactAlias(name: string): boolean {
+    for (let s: Scope | null = this; s; s = s.parent) if (s.aliases.has(name)) return true;
+    return false;
   }
   fnScope(): Scope | null {
     for (let s: Scope | null = this; s; s = s.parent) if (s.fn) return s;
@@ -294,7 +300,7 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
   const isCustomHook = (call: CallExpression, scope: Scope): boolean => {
     if (!dialect) return false;
     const c = call.callee;
-    if (c.type === 'Identifier') return HOOK_NAME.test(c.name) && (scope.declaresHook(c.name) || !(BUILTIN_HOOKS.has(c.name) || UNSUPPORTED_HOOKS.has(c.name)));
+    if (c.type === 'Identifier') return HOOK_NAME.test(c.name) && (scope.declaresHook(c.name) || !(scope.isReactAlias(c.name) || BUILTIN_HOOKS.has(c.name) || UNSUPPORTED_HOOKS.has(c.name)));
     if (c.type === 'MemberExpression' && !c.computed && c.property.type === 'Identifier' && HOOK_NAME.test(c.property.name))
       return !(c.object.type === 'Identifier' && reactNs.has(c.object.name));
     return false;
@@ -444,7 +450,12 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
         if (d?.type === 'FunctionDeclaration' && d.id && HOOK_NAME.test(d.id.name)) scope.hooks.add(d.id.name);
         else if (d?.type === 'VariableDeclaration')
           for (const x of d.declarations)
-            if (x.id.type === 'Identifier' && HOOK_NAME.test(x.id.name) && x.init && isFunctionLike(unwrap(x.init))) scope.hooks.add(x.id.name);
+            if (x.id.type === 'Identifier' && HOOK_NAME.test(x.id.name) && x.init) {
+              const init = unwrap(x.init);
+              const pick = init.type === 'LogicalExpression' ? unwrap(init.left) : init;
+              if (isFunctionLike(init)) scope.hooks.add(x.id.name);
+              else if (pick.type === 'MemberExpression' && pick.computed && unwrap(pick.object).type === 'Identifier' && reactNs.has((unwrap(pick.object) as { name: string }).name)) scope.aliases.add(x.id.name);
+            }
       }
     }
     for (const st of statements) {

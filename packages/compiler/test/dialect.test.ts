@@ -149,6 +149,11 @@ describe('dialect: react', () => {
       expect(out.code).toContain('$onChange((e) => $prevented(e))');
     });
 
+    it('calls a hook picked from React by a computed key like React does', () => {
+      const out = run(`const useReactId = (React as any)[' useId '.trim()] || (() => undefined);\nfunction useX() { return useReactId(); }`);
+      expect(out.code).toContain('return () => (useReactId())');
+    });
+
     it('renders the argument of render() as an element descriptor inside the root the call creates', () => {
       expect(react(`const t = () => render(<App a={1} />);`)).toContain('render(/*el*/_$el(App, { a: () => (1) }))');
     });
