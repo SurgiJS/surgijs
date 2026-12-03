@@ -8,6 +8,10 @@ export interface SurgiEsbuildPluginOptions {
   generate?: 'dom' | 'ssr';
   /** Files to compile. Default: `.jsx`/`.tsx` outside `node_modules`. */
   include?: RegExp | ((path: string) => boolean);
+  /** Compile target, see `CompileOptions.target`. */
+  target?: 'surgijs' | 'react';
+  /** `staticElement` templates for `target: 'react'`, see `CompileOptions.templates`. */
+  templates?: boolean;
 }
 
 interface OnLoadArgs {
@@ -63,6 +67,7 @@ export default function surgi(options: SurgiEsbuildPluginOptions = {}): SurgiEsb
           filename: args.path,
           ...(options.moduleName ? { moduleName: options.moduleName } : {}),
           ...(generate ? { generate } : {}),
+          ...(options.target === 'react' ? { target: 'react' as const, templates: options.templates ?? false } : {}),
         });
         let contents = result.code;
         if (result.map) contents += `\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(result.map).toString('base64')}\n`;

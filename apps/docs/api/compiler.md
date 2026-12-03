@@ -14,18 +14,31 @@ const { code, changed, map } = compile(source, { filename: 'app.tsx' });
 | `moduleName` | `'@surgijs/core'` | runtime package of the generated imports: `<moduleName>/internal` on the client, `<moduleName>/server` for SSR |
 | `generate` | `'dom'` | `'ssr'` emits element trees for `<moduleName>/server`: nested components are calls, holes escape text. The Vite plugin also takes `'auto'`: modules in Vite's SSR graph compile for the server, the rest for the DOM |
 | `sourceMap` | `true` | returns a V3 source map as JSON in `map` |
+| `target` | `'surgijs'` | `'react'` compiles JSX with React semantics for a React-compatible runtime, see [React target](#react-target) |
+| `templates` | `false` | with `target: 'react'`, turns static host subtrees into cloned templates |
 
 A file without JSX comes back unchanged with `changed: false`.
+
+## React target
+
+`target: 'react'` leaves component semantics to the runtime: every element becomes a call to `jsx` / `jsxs` from `<moduleName>/jsx-runtime`, with `moduleName` defaulting to `react`, so the output runs on React itself or on `@surgijs/compat`. The compiler adds two optimizations on top of the automatic JSX transform:
+
+- A host element built only from literals (no spread, `ref`, handler or expression) is created once at module load. The runtime receives the same element on every render and skips that subtree.
+- With `templates: true`, a static host subtree of two or more elements inside a host element becomes one `staticElement(html)` that the runtime clones from a parsed `<template>`. Subtrees the HTML parser would rebuild differently (`<p>`, `<a>`, tables, form controls, `style` objects, mixed-case HTML attributes, adjacent text nodes) stay elements. `staticElement` comes from `@surgijs/compat/jsx-runtime`; React has no such export, so leave `templates` off when compiling for React.
+
+```ts
+compile(source, { filename: 'button.tsx', target: 'react', moduleName: '@surgijs/compat', templates: true });
+```
 
 ## @surgijs/compiler/vite
 
 ```ts
 import surgi from '@surgijs/compiler/vite';
 
-surgi({ include, moduleName, generate, devtools });
+surgi({ include, moduleName, generate, devtools, target, templates });
 ```
 
-`devtools` loads `<moduleName>/devtools` while `vite` is serving. It is on for `@surgijs/core`. A custom `moduleName` that exports `./devtools` turns it on with `devtools: true`.
+`devtools` loads `<moduleName>/devtools` while `vite` is serving. It is on for `@surgijs/core`. A custom `moduleName` that exports `./devtools` turns it on with `devtools: true`. `target: 'react'` turns devtools and the `defineComponent` hot-reload hook off.
 
 Runs before other transforms (`enforce: 'pre'`) and sets `esbuild.jsx` to `preserve`. Imports with a `?ssr` query compile for the server.
 
@@ -34,7 +47,7 @@ Runs before other transforms (`enforce: 'pre'`) and sets `esbuild.jsx` to `prese
 ```ts
 import surgi from '@surgijs/compiler/esbuild';
 
-surgi({ include, moduleName, generate });
+surgi({ include, moduleName, generate, target, templates });
 ```
 
 Loads `.jsx` / `.tsx` files, compiles them and attaches an inline source map.

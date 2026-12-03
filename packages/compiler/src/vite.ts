@@ -18,6 +18,10 @@ export interface SurgiVitePluginOptions {
    * the DOM otherwise.
    */
   generate?: 'dom' | 'ssr' | 'auto';
+  /** Compile target, see `CompileOptions.target`. `'react'` turns devtools and HMR accept off. */
+  target?: 'surgijs' | 'react';
+  /** `staticElement` templates for `target: 'react'`, see `CompileOptions.templates`. */
+  templates?: boolean;
 }
 
 export interface SourceMapV3 {
@@ -85,8 +89,9 @@ function definesComponent(file: string, code: string): boolean {
 /** Vite / Rollup plugin: compiles SurgiJS JSX before other transforms. */
 export default function surgi(options: SurgiVitePluginOptions = {}): SurgiVitePlugin {
   const include = options.include;
+  const react = options.target === 'react';
   const runtime = options.moduleName ?? '@surgijs/core';
-  const devtools = options.devtools ?? !options.moduleName;
+  const devtools = !react && (options.devtools ?? !options.moduleName);
   let serve = false;
   const matches = (id: string): boolean => {
     const file = id.split('?')[0]!;
@@ -130,12 +135,13 @@ export default function surgi(options: SurgiVitePluginOptions = {}): SurgiVitePl
             filename: file,
             ...(options.moduleName ? { moduleName: options.moduleName } : {}),
             ...(generate ? { generate } : {}),
+            ...(react ? { target: 'react' as const, templates: options.templates ?? false } : {}),
           })
         : null;
       for (const w of result?.warnings ?? []) this?.warn(w.message, { line: w.line, column: w.column });
       const changed = result?.changed === true;
       const refresh =
-        generate !== 'ssr' && !transformOptions?.ssr && !file.startsWith('\0') && !file.includes('/node_modules/') && definesComponent(file, code);
+        !react && generate !== 'ssr' && !transformOptions?.ssr && !file.startsWith('\0') && !file.includes('/node_modules/') && definesComponent(file, code);
       if (!changed && !refresh) return null;
       const source = changed ? result!.code : code;
       const out = refresh ? `${source}\nif (import.meta.hot) import.meta.hot.accept();\n` : source;
