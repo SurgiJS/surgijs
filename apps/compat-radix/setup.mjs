@@ -61,7 +61,8 @@ export default defineConfig({
       { find: /^@surgijs\\/core$/, replacement: join(core, 'index.ts') },
       { find: /^@radix-ui\\/react-slot$/, replacement: join(native, 'slot.ts') },
       { find: /^@surgijs\\/core\\/react$/, replacement: join(core, 'react.ts') },
-      { find: /^react-dom$/, replacement: join(native, 'react-dom.ts') },
+      { find: /^@surgijs\\/core\\/react-dom$/, replacement: join(core, 'react-dom.ts') },
+      { find: /^react-dom$/, replacement: join(core, 'react-dom.ts') },
       { find: /^@testing-library\\/react$/, replacement: join(native, 'testing-library.ts') },
       { find: /^@testing-library\\/dom$/, replacement: join(process.cwd(), 'node_modules/@testing-library/dom') },
     ],
@@ -72,7 +73,7 @@ export default defineConfig({
     name: 'native',
     setupFiles: ['./scripts/setup-tests.ts'],
     environment: 'jsdom',
-    include: [process.env.NATIVE_ALL ? 'packages/react/*/src/**/*.test.tsx' : 'packages/react/{aspect-ratio,label,progress,separator,switch,toggle,use-controllable-state,visually-hidden}/src/**/*.test.tsx'],
+    include: [process.env.NATIVE_ALL ? 'packages/react/*/src/**/*.test.tsx' : 'packages/react/{accessible-icon,announce,aspect-ratio,collapsible,label,portal,presence,progress,separator,switch,toggle,use-controllable-state,visually-hidden}/src/**/*.test.tsx'],
   },
 });
 `;

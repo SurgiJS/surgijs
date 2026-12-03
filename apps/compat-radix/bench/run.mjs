@@ -46,7 +46,8 @@ const nativeRuntime = () => ({
   setup(b) {
     const files = {
       react: join(core, 'react.ts'),
-      'react-dom': join(native, 'react-dom.ts'),
+      'react-dom': join(core, 'react-dom.ts'),
+      '@surgijs/core/react-dom': join(core, 'react-dom.ts'),
       'react-dom/client': join(native, 'react-dom-client.ts'),
       '@radix-ui/react-slot': join(native, 'slot.ts'),
       '@surgijs/core': join(core, 'index.ts'),
