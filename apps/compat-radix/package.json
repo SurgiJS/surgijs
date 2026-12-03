@@ -1,0 +1,14 @@
+{
+  "name": "@surgijs/compat-radix",
+  "private": true,
+  "type": "module",
+  "description": "Builds Radix UI primitives with @surgijs/compiler (target 'react') on @surgijs/compat and runs the Radix test suite.",
+  "scripts": {
+    "setup": "node setup.mjs",
+    "test": "node run.mjs"
+  },
+  "devDependencies": {
+    "@surgijs/compat": "workspace:*",
+    "@surgijs/compiler": "workspace:*"
+  }
+}

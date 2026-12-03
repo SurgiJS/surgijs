@@ -72,6 +72,12 @@ reviews:
         Test helpers; `@surgijs/core` is a peer and `vitest` an optional one. Only `src/setup.ts`
         has side effects. Check that stubs leave APIs the environment already has alone and that
         `unmount` disposes every owner `render` created.
+    - path: "packages/compat/src/**"
+      instructions: |
+        React 19-compatible runtime: zero dependencies, `sideEffects: false`.
+        - Behavior must match React 19 (reconciliation, effect order, events, controlled inputs,
+          Suspense, hydration, SSR markup); flag divergences unless a test documents them.
+        - Changes must keep the Radix suite in apps/compat-radix passing without editing Radix sources.
     - path: "packages/compiler/src/**"
       instructions: |
         JSX compiler and Vite / esbuild plugins; `typescript` is the only peer dependency.

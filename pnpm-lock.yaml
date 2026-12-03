@@ -54,6 +54,15 @@ importers:
         specifier: ^7.4.13
         version: 7.4.13(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
 
+  apps/compat-radix:
+    devDependencies:
+      '@surgijs/compat':
+        specifier: workspace:*
+        version: link:../../packages/compat
+      '@surgijs/compiler':
+        specifier: workspace:*
+        version: link:../../packages/compiler
+
   apps/docs:
     devDependencies:
       '@surgijs/compiler':
