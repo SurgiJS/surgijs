@@ -11,11 +11,12 @@ import {
   forEachHostNode,
   FORWARD_REF,
   FRAGMENT,
+  FRESH,
   FUNCTION,
   HIDDEN,
   HOST,
-  hostParentDom,
   hostSibling,
+  isHostParent,
   LAZY,
   MEMO,
   MODE,
@@ -124,8 +125,58 @@ export function runDiscrete<T>(discrete: boolean, fn: () => T): T {
 function markDirty(f: Fiber): void {
   if (!(f.flags & DIRTY)) {
     f.flags |= DIRTY;
-    dirtyQueue.push(f);
+    queuePush(f);
   }
+}
+
+/* Min-heap over (depth, enqueue order): parents render before their descendants, and a mount that
+   dirties hundreds of fibers from layout effects stays O(n log n). */
+const dirtySeq: number[] = [];
+let enqueued = 0;
+
+function before(i: number, j: number): boolean {
+  const di = dirtyQueue[i]!.depth;
+  const dj = dirtyQueue[j]!.depth;
+  return di < dj || (di === dj && dirtySeq[i]! < dirtySeq[j]!);
+}
+
+function swap(i: number, j: number): void {
+  const f = dirtyQueue[i]!;
+  dirtyQueue[i] = dirtyQueue[j]!;
+  dirtyQueue[j] = f;
+  const s = dirtySeq[i]!;
+  dirtySeq[i] = dirtySeq[j]!;
+  dirtySeq[j] = s;
+}
+
+function queuePush(f: Fiber): void {
+  let i = dirtyQueue.length;
+  dirtyQueue.push(f);
+  dirtySeq.push(enqueued++);
+  while (i > 0) {
+    const p = (i - 1) >> 1;
+    if (!before(i, p)) break;
+    swap(i, p);
+    i = p;
+  }
+}
+
+function queuePop(): Fiber {
+  const top = dirtyQueue[0]!;
+  const last = dirtyQueue.length - 1;
+  swap(0, last);
+  dirtyQueue.pop();
+  dirtySeq.pop();
+  for (let i = 0; ; ) {
+    const l = 2 * i + 1;
+    if (l >= last) break;
+    const c = l + 1 < last && before(l + 1, l) ? l + 1 : l;
+    if (!before(c, i)) break;
+    swap(c, i);
+    i = c;
+  }
+  if (!last) enqueued = 0;
+  return top;
 }
 
 /** Fiber whose function body is running. */
@@ -315,11 +366,7 @@ function renderQueue(): void {
   rendering = true;
   try {
     while (dirtyQueue.length) {
-      let mi = 0;
-      for (let i = 1; i < dirtyQueue.length; i++) if (dirtyQueue[i]!.depth < dirtyQueue[mi]!.depth) mi = i;
-      const f = dirtyQueue[mi]!;
-      dirtyQueue[mi] = dirtyQueue[dirtyQueue.length - 1]!;
-      dirtyQueue.pop();
+      const f = queuePop();
       if (!(f.flags & DIRTY)) continue;
       if (!(f.flags & MOUNTED)) {
         f.flags &= ~DIRTY;
@@ -717,7 +764,14 @@ function markUnmounted(f: Fiber): void {
 }
 
 function place(f: Fiber): void {
-  const parentDom = hostParentDom(f);
+  let host = f.parent;
+  while (host && !isHostParent(host)) host = host.parent;
+  if (host && host.flags & FRESH) {
+    // Nodes of a composite were appended when its own host children were placed.
+    if (f.tag === HOST || f.tag === TEXT || f.tag === STATIC) host.dom.appendChild(f.dom);
+    return;
+  }
+  const parentDom = host ? host.dom : null;
   if (!parentDom) return;
   const before = hostSibling(f);
   if (f.root.hydrating) {
@@ -787,7 +841,14 @@ function updateHost(f: Fiber, prev: any, next: any): void {
   } else {
     if (!mount && (prev.dangerouslySetInnerHTML != null || TEXTISH(prev.children))) dom.textContent = '';
     if (mount && f.root.hydrating) beginHydrateChildren(f);
-    reconcileChildren(f, ch);
+    if (mount && !f.root.hydrating) {
+      f.flags |= FRESH;
+      try {
+        reconcileChildren(f, ch);
+      } finally {
+        f.flags &= ~FRESH;
+      }
+    } else reconcileChildren(f, ch);
     if (mount && f.root.hydrating) endHydrateChildren(f);
   }
   if (mount) {

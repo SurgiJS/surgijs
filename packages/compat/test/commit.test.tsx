@@ -33,6 +33,31 @@ it('runs effects in tree order when several subtrees update in one pass', () => 
   expect(log).toEqual(['layout a1', 'layout b1', 'effect a1', 'effect b1']);
 });
 
+it('mounts nested components and fragments in document order, then inserts new children in place', () => {
+  function Pair({ a, b }: { a: string; b: string }) {
+    return (
+      <>
+        <i>{a}</i>
+        {b}
+      </>
+    );
+  }
+  const List = ({ extra }: { extra?: boolean }) => (
+    <ul>
+      <li>1</li>
+      <Pair a="2" b="3" />
+      {extra && <Pair a="x" b="y" />}
+      {[4, 5].map((n) => (
+        <li key={n}>{n}</li>
+      ))}
+    </ul>
+  );
+  const { container, rerender } = render(<List />);
+  expect(container.innerHTML).toBe('<ul><li>1</li><i>2</i>3<li>4</li><li>5</li></ul>');
+  rerender(<List extra />);
+  expect(container.innerHTML).toBe('<ul><li>1</li><i>2</i>3<i>x</i>y<li>4</li><li>5</li></ul>');
+});
+
 it('resolves defaultProps in createElement and for classes, not in jsx() for functions', () => {
   const Fn = forwardRef((props: { label?: string }, _ref) => <b>{props.label}</b>) as any;
   Fn.defaultProps = { label: 'default' };

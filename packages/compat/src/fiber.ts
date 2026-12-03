@@ -26,6 +26,8 @@ export const COMMIT = 32;
 export const NEW = 64;
 export const HIDDEN = 128;
 export const FORCE = 256;
+/** Host element whose first children are being reconciled: descendants append in render order. */
+export const FRESH = 512;
 
 export const NS_HTML = 0;
 export const NS_SVG = 1;
