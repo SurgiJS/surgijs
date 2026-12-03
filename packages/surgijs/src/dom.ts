@@ -1,5 +1,5 @@
 import { devComponent, devNode } from './dev';
-import { createRenderEffect, untrack } from './reactivity';
+import { createRenderEffect, onCleanup, untrack } from './reactivity';
 import { warn } from './warn';
 
 type Claim = (html: string, flags: number) => Node | null;
@@ -85,13 +85,25 @@ export function insert(parent: Node, value: unknown, marker?: Node | null, initi
   const own = marker === undefined;
   const at = own ? null : marker;
   const cur: unknown = initial || [];
-  if (typeof value === 'function') createRenderEffect<unknown>((c) => write(parent, (value as () => unknown)(), c, at, own), cur);
-  else if (Array.isArray(value) && dynamic(value)) createRenderEffect<unknown>((c) => write(parent, value, c, at, own), cur);
+  if (typeof value === 'function') {
+    let c = cur;
+    createRenderEffect(() => settle(parent, (value as () => unknown)(), c, at, own, (n) => (c = n)));
+  } else if (Array.isArray(value) && dynamic(value)) createRenderEffect<unknown>((c) => write(parent, value, c, at, own), cur);
   else write(parent, value, cur, at, own);
 }
 
 const dynamic = (list: unknown[]): boolean =>
   list.some((v) => typeof v === 'function' || (Array.isArray(v) && dynamic(v)));
+
+/**
+ * Writes `value`. A list with function items gets an effect of its own, so what those items read reruns the
+ * write alone and not the computation that created the list.
+ */
+function settle(parent: Node, value: unknown, current: unknown, marker: Node | null, own: boolean, keep: (nodes: unknown) => void): void {
+  if (!Array.isArray(value) || !dynamic(value)) return keep(write(parent, value, current, marker, own));
+  let c = current;
+  createRenderEffect(() => keep((c = write(parent, value, c, marker, own))));
+}
 
 function write(parent: Node, value: unknown, current: unknown, marker: Node | null, own: boolean): unknown {
   while (typeof current === 'function') current = current();
@@ -100,7 +112,7 @@ function write(parent: Node, value: unknown, current: unknown, marker: Node | nu
     createRenderEffect(() => {
       let v = (value as () => unknown)();
       while (typeof v === 'function') v = v();
-      c = write(parent, v, c, marker, own);
+      settle(parent, v, c, marker, own, (n) => (c = n));
     });
     return () => c;
   }
@@ -289,9 +301,11 @@ function setStyle(s: CSSStyleDeclaration, k: string, x: string | number | null |
   } else (s as unknown as Record<string, unknown>)[k] = x == null ? '' : x;
 }
 
-export function use<T>(ref: ((el: T) => void) | { current: T | null } | null | undefined, el: T): void {
-  if (typeof ref === 'function') ref(el);
-  else if (ref) ref.current = el;
+export function use<T>(ref: ((el: T) => unknown) | { current: T | null } | null | undefined, el: T): void {
+  if (typeof ref === 'function') {
+    const cleanup = ref(el);
+    if (typeof cleanup === 'function') onCleanup(cleanup as () => void);
+  } else if (ref) ref.current = el;
 }
 
 const delegated = new Set<string>();
@@ -368,14 +382,21 @@ export function setProp(el: Element, k: string, v: unknown): void {
   else if (k.startsWith('attr:')) attr(el, k.slice(5), v);
   else if (k.startsWith('prop:')) (el as unknown as Record<string, unknown>)[k.slice(5)] = v;
   else if (k.includes(':')) attrNS(el, k, v);
-  else if (k in el && !k.includes('-')) (el as unknown as Record<string, unknown>)[k] = v;
-  else attr(el, k, v);
+  else if (v === undefined || !(k in el) || k.includes('-')) attr(el, k, v);
+  else {
+    try {
+      (el as unknown as Record<string, unknown>)[k] = v;
+    } catch {
+      // A read-only property such as `input.form` is set as the attribute.
+      attr(el, k, v);
+    }
+  }
 }
 
 function listen(el: Element, k: string, v: unknown): boolean {
   if (k[0] !== 'o' || k[1] !== 'n') return false;
   if (k[2] === ':') {
-    el.addEventListener(k.slice(3), v as EventListener);
+    el.addEventListener(k.slice(3), v as EventListener, !!(v as { capture?: boolean }).capture);
     return true;
   }
   const c = k[2]!;

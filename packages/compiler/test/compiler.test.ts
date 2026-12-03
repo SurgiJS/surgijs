@@ -238,6 +238,10 @@ describe('compile', () => {
     expect(out).toContain('_$createComponent(Card, { title: () => (t()), count: () => (2), children: () => _tmpl$1() })');
   });
 
+  it('passes a ref to a component as is, not as a getter', () => {
+    expect(dom('const el = <Card ref={forwarded} title={t()} />;')).toContain('_$createComponent(Card, { ref: forwarded, title: () => (t()) })');
+  });
+
   it('passes For.by as is and wraps a reactive each', () => {
     const out = dom('const el = <For each={rows()} by={(row) => row.id}>{(row) => <li>{row.label}</li>}</For>;');
     expect(out).toContain('_$createComponent(For, { each: () => rows(), by: (row) => row.id, children: (row) => ');

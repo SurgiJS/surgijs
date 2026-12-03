@@ -2,6 +2,7 @@ import type { Expression, JSXAttribute, JSXAttributeItem, JSXChild, JSXElement, 
 import { forEachChild, parse, type FunctionNode, type Node, type NodeOf } from './ast.ts';
 import { encodeMap, lineCol, lineStarts } from './map.ts';
 import { cleanText, decodeEntities } from './jsx-text.ts';
+import { DIALECT_HELPERS, ELEMENT_MARK, descriptorChild, lowerReactComponents } from './dialect.ts';
 import { ReactCompiler } from './react.ts';
 import { toOriginal, unwrapGetterReads } from './values.ts';
 
@@ -25,6 +26,12 @@ export interface CompileOptions {
    * and hoists constant host elements to module scope.
    */
   target?: 'surgijs' | 'react';
+  /**
+   * `'react'` compiles source written for React to `@surgijs/core` components: props are read
+   * through getters, destructured props and constants derived from them stay live, and `ref` and
+   * `{...rest}` pass through to elements. Applies to `target: 'surgijs'`.
+   */
+  dialect?: 'react';
   /**
    * With `target: 'react'`, turns static host subtrees inside host elements into `staticElement`
    * templates. Needs a runtime that exports `staticElement` from its `jsx-runtime`, such as `@surgijs/compat`.
@@ -240,11 +247,13 @@ class Compiler {
   readonly src: string;
   readonly ssr: boolean;
   readonly textual: ReadonlySet<string>;
+  readonly dialect: boolean;
 
-  constructor(src: string, ssr: boolean, textual: ReadonlySet<string>) {
+  constructor(src: string, ssr: boolean, textual: ReadonlySet<string>, dialect = false) {
     this.src = src;
     this.ssr = ssr;
     this.textual = textual;
+    this.dialect = dialect;
   }
 
   h(name: string): string {
@@ -288,6 +297,7 @@ class Compiler {
   jsx(node: Jsx): string {
     if (node.type === 'JSXFragment') return this.fragment(node.children);
     const name = this.tagName(node);
+    if (this.dialect && !this.ssr && this.src.startsWith(ELEMENT_MARK, node.start - ELEMENT_MARK.length)) return this.component(node, name, true);
     if (isComponentName(name)) return this.component(node, name);
     return this.ssr ? this.ssrElement(node) : this.element(node);
   }
@@ -650,7 +660,11 @@ class Compiler {
     });
   }
 
-  component(node: JSXElement, tag: string): string {
+  /**
+   * `component`, or with `asElement` a descriptor of the element (`el(type, props)`) that renders
+   * later. A host element takes its attributes as getters like a component does.
+   */
+  component(node: JSXElement, tag: string, asElement = false): string {
     const short = tag.split('.').pop()!;
     const provider = short === 'Provider';
     const builtin = BUILTIN.has(tag) || provider;
@@ -678,7 +692,9 @@ class Compiler {
       } else value = this.rewrite(init);
       const key = keyOf(name);
       if (!builtin) {
-        props.push(`${key}: () => ${expr && isJsx(strip(expr)) ? value : expr ? `(${value})` : value}`);
+        // A ref is handed over as the object or function it is, so the component can pass it on to an element.
+        if (name === 'ref' && expr) props.push(`${key}: ${value}`);
+        else props.push(`${key}: () => ${expr && isJsx(strip(expr)) ? value : expr ? `(${value})` : value}`);
         continue;
       }
       if (expr && (name === 'children' || name === 'fallback') && (flow || (provider && name === 'children'))) props.push(`${key}: ${thunk(expr)}`);
@@ -692,8 +708,9 @@ class Compiler {
     const items = this.children(node.children);
     if (items.length) {
       const only = items.length === 1 ? items[0]! : null;
+      const child = this.dialect && !this.ssr && !builtin && (only?.k === 'el' || (only?.k === 'dyn' && only.expr?.type === 'JSXElement')) ? descriptorChild(node) : null;
       const fnChild = only && only.k === 'dyn' && !isJsx(only.expr!) && isFn(only.expr as Expression);
-      const values = this.componentChildren(items);
+      const values = child ? [this.component(child, this.tagName(child), true)] : this.componentChildren(items);
       const value = values.length === 1 ? values[0]! : `[${values.join(', ')}]`;
       if (fnChild && (builtin || tag === 'For')) props.push(`children: ${value}`);
       else if (builtin && (flow || provider)) props.push(`children: () => ${value}`);
@@ -701,15 +718,20 @@ class Compiler {
       else props.push(`children: () => ${value}`);
     }
     if (this.ssr) return `${this.h('component')}(${BUILTIN.has(tag) ? this.h(tag) : tag}, { ${props.join(', ')} })`;
+    if (asElement) return `${this.h('el')}(${isComponentName(tag) ? tag : JSON.stringify(tag)}, { ${props.join(', ')} })`;
     return `${this.h('createComponent')}(${tag}, { ${props.join(', ')} })`;
   }
 
   fragment(children: readonly JSXChild[]): string {
     const items = this.children(children);
     if (this.ssr) return this.ssrNode(this.ssrItems(items, false), 'fragment');
+    const values0 = items.length;
     const values = items.map((it) => {
       if (it.k === 'text') return JSON.stringify(it.text);
       if (it.k === 'el') return this.jsx(it.node!);
+      // A conditional element in a fragment gets a memo of its own, so the surrounding insertion does not track what it reads.
+      if (this.dialect && values0 > 1 && !isJsx(it.expr!) && isDynamic(strip(it.expr!)) && this.hasJsx(it.expr!))
+        return `${this.h('memo')}(() => ${this.expr(strip(it.expr!))})`;
       return this.childValue(it.expr!);
     });
     if (values.length === 1) return values[0]!;
@@ -855,12 +877,15 @@ class Compiler {
  * `generate: 'ssr'`, into string concatenation). Code without JSX returns unchanged.
  */
 export function compile(code: string, options: CompileOptions = {}): CompileResult {
-  if (!/<[A-Za-z>]/.test(code)) return { code, changed: false, warnings: [] };
+  const dialect = options.dialect === 'react' && options.target !== 'react';
+  if (!dialect && !/<[A-Za-z>]/.test(code)) return { code, changed: false, warnings: [] };
   if (options.target === 'react') return compileReact(code, options);
   const filename = options.filename ?? 'input.tsx';
   const ssr = options.generate === 'ssr';
   const moduleName = options.moduleName ?? '@surgijs/core';
-  const unwrapped = unwrapGetterReads(code, filename);
+  const input = code;
+  if (dialect) code = lowerReactComponents(code, filename, moduleName).code;
+  const unwrapped = unwrapGetterReads(code, filename, dialect, moduleName);
   const origStarts = lineStarts(code);
   const warnings = unwrapped.shorthand.map(({ name, pos }): CompileWarning => {
     const [line, column] = lineCol(origStarts, pos);
@@ -872,9 +897,13 @@ export function compile(code: string, options: CompileOptions = {}): CompileResu
       column,
     };
   });
+  for (const { message, pos } of unwrapped.diagnostics) {
+    const [line, column] = lineCol(origStarts, pos);
+    warnings.push({ message, line: line + 1, column });
+  }
   const src = unwrapped.code;
   const program = parse(filename, src);
-  const c = new Compiler(src, ssr, unwrapped.textual);
+  const c = new Compiler(src, ssr, unwrapped.textual, dialect);
   const chunks: Chunk[] = [];
   let pos = 0;
   const find = (n: Node): void => {
@@ -887,9 +916,14 @@ export function compile(code: string, options: CompileOptions = {}): CompileResu
     forEachChild(n, find);
   };
   find(program);
-  if (!chunks.length && !unwrapped.inserts.length) return { code, changed: false, warnings };
+  if (!chunks.length && !unwrapped.inserts.length && code === input) return { code, changed: false, warnings };
   chunks.push({ text: src.slice(pos), at: pos, copy: true });
   const lines = head();
+  if (dialect) {
+    const text = chunks.map((ch) => ch.text).join('');
+    const used = Object.entries(DIALECT_HELPERS).filter(([alias]) => new RegExp(`\\${alias}\\b`).test(text));
+    if (used.length) lines.unshift(`import { ${used.map(([alias, name]) => `${name} as ${alias}`).join(', ')} } from ${JSON.stringify(`${moduleName}/internal`)};`);
+  }
   const suffix = c.events.size ? `\n_$delegate(${JSON.stringify([...c.events])});\n` : '';
   return assemble(code, filename, options, chunks, unwrapped.inserts, lines, warnings, suffix);
 

@@ -12,6 +12,8 @@ export interface SurgiEsbuildPluginOptions {
   target?: 'surgijs' | 'react';
   /** `staticElement` templates for `target: 'react'`, see `CompileOptions.templates`. */
   templates?: boolean;
+  /** Source dialect, see `CompileOptions.dialect`. */
+  dialect?: 'react';
 }
 
 interface OnLoadArgs {
@@ -68,6 +70,7 @@ export default function surgi(options: SurgiEsbuildPluginOptions = {}): SurgiEsb
           ...(options.moduleName ? { moduleName: options.moduleName } : {}),
           ...(generate ? { generate } : {}),
           ...(options.target === 'react' ? { target: 'react' as const, templates: options.templates ?? false } : {}),
+          ...(options.dialect ? { dialect: options.dialect } : {}),
         });
         let contents = result.code;
         if (result.map) contents += `\n//# sourceMappingURL=data:application/json;base64,${Buffer.from(result.map).toString('base64')}\n`;
