@@ -18,7 +18,7 @@ SurgiJS compiles JSX/TSX into standard Web Components: the compiler hoists stati
 | `apps/docs` | private | VitePress documentation. |
 | `apps/playground` | private | Examples used by runtime tests and docs. |
 | `apps/e2e` | private | Playwright suite for integrations: Astro and Next.js examples, Vue and Angular fixtures. |
-| `apps/compat-radix` | private | Clones Radix Primitives at a pinned commit, compiles it with `target: 'react'` on `@surgijs/compat` and runs the Radix test suite (`pnpm --filter @surgijs/compat-radix test`). |
+| `apps/compat-radix` | private | Clones Radix Primitives at a pinned commit, compiles it with `target: 'react'` on `@surgijs/compat` and runs the Radix test suite (`pnpm --filter @surgijs/compat-radix test`); `bench` compares the same Radix app on React 19 and on compat in headless Chrome. |
 | `apps/storybook` | private | Stories for `@surgijs/ui` and the Playwright suite in `e2e/`. |
 | `bench` | private | Benchmark against other libraries. |
 
