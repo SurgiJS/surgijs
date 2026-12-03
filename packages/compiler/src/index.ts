@@ -708,7 +708,7 @@ class Compiler {
     const items = this.children(node.children);
     if (items.length) {
       const only = items.length === 1 ? items[0]! : null;
-      const child = this.dialect && !this.ssr && !builtin && only?.k === 'el' ? descriptorChild(node) : null;
+      const child = this.dialect && !this.ssr && !builtin && (only?.k === 'el' || (only?.k === 'dyn' && only.expr?.type === 'JSXElement')) ? descriptorChild(node) : null;
       const fnChild = only && only.k === 'dyn' && !isJsx(only.expr!) && isFn(only.expr as Expression);
       const values = child ? [this.component(child, this.tagName(child), true)] : this.componentChildren(items);
       const value = values.length === 1 ? values[0]! : `[${values.join(', ')}]`;
@@ -725,9 +725,13 @@ class Compiler {
   fragment(children: readonly JSXChild[]): string {
     const items = this.children(children);
     if (this.ssr) return this.ssrNode(this.ssrItems(items, false), 'fragment');
+    const values0 = items.length;
     const values = items.map((it) => {
       if (it.k === 'text') return JSON.stringify(it.text);
       if (it.k === 'el') return this.jsx(it.node!);
+      // A conditional element in a fragment gets a memo of its own, so the surrounding insertion does not track what it reads.
+      if (this.dialect && values0 > 1 && !isJsx(it.expr!) && isDynamic(strip(it.expr!)) && this.hasJsx(it.expr!))
+        return `${this.h('memo')}(() => ${this.expr(strip(it.expr!))})`;
       return this.childValue(it.expr!);
     });
     if (values.length === 1) return values[0]!;

@@ -27,6 +27,7 @@ const option = (name, fallback) => {
   return i === -1 ? fallback : Number(args[i + 1]);
 };
 const hooks = args.includes('--hooks');
+const profiling = args.includes('--profile');
 const rows = option('rows', 200);
 const runs = option('runs', 15);
 const rounds = option('rounds', 4);
@@ -54,7 +55,7 @@ const nativeRuntime = () => ({
       '@surgijs/core/internal': join(core, 'internal.ts'),
       '@surgijs/core/react': join(core, 'react.ts'),
     };
-    b.onResolve({ filter: /^(react(-dom)?(\/client)?|@radix-ui\/react-slot|@surgijs\/core(\/internal|\/react)?)$/ }, (a) => ({ path: files[a.path] }));
+    b.onResolve({ filter: /^(react(-dom)?(\/client)?|@radix-ui\/react-slot|@surgijs\/core(\/internal|\/react|\/react-dom)?)$/ }, (a) => ({ path: files[a.path] }));
     b.onResolve({ filter: /^@radix-ui\/react-/ }, (a) => {
       if (a.importer.startsWith(radixDir)) return undefined;
       return { path: join(radixDir, 'packages/react', a.path.slice('@radix-ui/react-'.length), 'src/index.ts') };
@@ -105,7 +106,7 @@ async function bundle(kind) {
     entryPoints: [join(here, hooks ? 'app-hooks.tsx' : 'app.tsx')],
     bundle: true,
     write: false,
-    minify: true,
+    minify: !(profiling && kind === 'native'),
     format: 'esm',
     target: 'es2022',
     platform: 'browser',
@@ -176,6 +177,8 @@ async function evaluate(session, expression) {
   return result.value;
 }
 
+const total0 = (dt) => [...dt.values()].reduce((a, b) => a + b, 0);
+
 async function runCase(origin, name) {
   const target = await devtools(`/json/new?${origin}/${name}.html`, 'PUT');
   const session = await connect(target.webSocketDebuggerUrl);
@@ -185,7 +188,50 @@ async function runCase(origin, name) {
       if (i > 300) throw new Error(`${name}: page did not load`);
       await new Promise((r) => setTimeout(r, 100));
     }
-    return await evaluate(session, `bench(${rows}, ${runs})`);
+    if (!profiling) return await evaluate(session, `bench(${rows}, ${runs})`);
+    if (args.includes('--probe')) {
+      await evaluate(session, `(() => {
+        const d = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+        window.__probe = { n: 0, ms: 0 };
+        Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { get() { const t = performance.now(); const v = d.get.call(this); const dt = performance.now() - t; window.__probe.ms += dt; window.__probe.n++; (window.__probe.tags ||= {})[this.tagName + (this.isConnected ? '' : '-detached')] = (window.__probe.tags[this.tagName + (this.isConnected ? '' : '-detached')] || 0) + 1; if (dt > 0.1) (window.__probe.big ||= []).push(+dt.toFixed(2)); return v; } });
+      })()`);
+      const res = await evaluate(session, `bench(${rows}, 5).then((r) => ({ r, p: window.__probe }))`);
+      console.log(JSON.stringify(res));
+      return res.r;
+    }
+    await session.send('Profiler.enable');
+    await session.send('Profiler.setSamplingInterval', { interval: 100 });
+    await session.send('Profiler.start');
+    const out = await evaluate(session, `bench(${rows}, ${runs})`);
+    const { profile } = await session.send('Profiler.stop');
+    const self = new Map();
+    const dt = new Map(profile.nodes.map((n) => [n.id, 0]));
+    profile.samples.forEach((id, i) => dt.set(id, dt.get(id) + (profile.timeDeltas[i] || 0)));
+    for (const n of profile.nodes) {
+      const f = n.callFrame;
+      const key = `${f.functionName || '(anon)'} ${f.url.split('/').pop()}:${f.lineNumber + 1}`;
+      self.set(key, (self.get(key) ?? 0) + dt.get(n.id));
+    }
+    const total = [...self.values()].reduce((a, b) => a + b, 0);
+    const parent = new Map();
+    for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
+    const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+    const incl = new Map();
+    for (const n of profile.nodes) {
+      const seen = new Set();
+      for (let id = n.id; id; id = parent.get(id)) {
+        const f = byId.get(id).callFrame;
+        const key = `${f.functionName || '(anon)'} ${f.url.split('/').pop()}:${f.lineNumber + 1}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        incl.set(key, (incl.get(key) ?? 0) + dt.get(n.id));
+      }
+    }
+    console.log('inclusive, % of total:');
+    for (const [k, v] of [...incl].sort((a, b) => b[1] - a[1]).slice(0, 60)) console.log(((v / total0(dt)) * 100).toFixed(1).padStart(5), k);
+    console.log('self time, % of total:');
+    for (const [k, v] of [...self].sort((a, b) => b[1] - a[1]).slice(0, 40)) console.log(((v / total) * 100).toFixed(1).padStart(5), k);
+    return out;
   } finally {
     session.close();
     await devtools(`/json/close/${target.id}`).catch(() => {});
@@ -199,6 +245,7 @@ async function main() {
     ['react', await bundle('react')],
     [second, await bundle(second)],
   ]);
+  if (profiling && !args.includes('--react')) { files.delete('react'); (await import('node:fs')).writeFileSync('/tmp/native.js', files.get('native')); }
   const server = await serve(files);
   const origin = `http://127.0.0.1:${server.address().port}`;
   const profile = mkdtempSync(join(tmpdir(), 'compat-radix-bench-'));
@@ -222,6 +269,10 @@ async function main() {
       await new Promise((r) => setTimeout(r, 100));
     }
     // Rounds alternate the runtimes so neither always runs in the first tab.
+    if (profiling) {
+      await runCase(origin, args.includes('--react') ? 'react' : second);
+      return;
+    }
     const samples = { react: [], [second]: [] };
     for (let round = 0; round < rounds; round++) {
       const order = round % 2 ? [second, 'react'] : ['react', second];

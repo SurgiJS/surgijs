@@ -221,4 +221,22 @@ export function values(props: PropsBag): PropsBag {
   return out;
 }
 
+/** The object a memo holds, as an object whose fields read the memo's current value. */
+export function live(get: Accessor<any>): unknown {
+  const v = get();
+  if (!v || typeof v !== 'object') return v;
+  return new Proxy({} as Record<string | symbol, unknown>, {
+    get: (_, k) => (k === '$$live' ? get : get()[k]),
+    has: (_, k) => k in get(),
+    ownKeys: () => Reflect.ownKeys(get()),
+    getOwnPropertyDescriptor: (_, k) => (k in get() ? { value: get()[k], enumerable: true, configurable: true, writable: true } : undefined),
+  });
+}
+
+/** The getter behind the first argument of a render prop: the live object's memo, or a constant getter of a plain value. */
+export function renderArg(a: any): Arg {
+  if (a && typeof a === 'object' && a.$$live) return a.$$live;
+  return a === none ? none : () => a;
+}
+
 export { createMemo as memo };

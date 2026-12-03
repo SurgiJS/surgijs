@@ -65,6 +65,8 @@ compile(source, { filename: 'label.tsx', dialect: 'react' });
 | `onChange` on an element | fires for the form controls below it, on `input` for text, `click` for a checkbox or radio and `change` otherwise, when their value changes |
 | `event.isPropagationStopped()`, `event.isDefaultPrevented()`, `event.persist()` | read the native event |
 | `typeof children === 'function'` | is false for an element descriptor, so a descriptor is not mistaken for a render prop |
+| `render={({ a }) => …}` or `{({ a }) => …}` on a component | `a` is a getter that follows the field of the object the component passes; a component that hands over a memoized object literal passes it live, so `a && <B />` updates in place without calling the render prop again |
+| a conditional element beside other children (`<><A />{a && <B />}</>`) | has a memo of its own, so what it reads does not rerun the insertion that created the list |
 | a render prop that returns an element | the element is a descriptor, created where the prop's caller mounts it |
 | a component's `return cond ? <A /> : null` | re-evaluated when the condition changes |
 | a ref callback that returns a function | the function runs when the element's owner is disposed |

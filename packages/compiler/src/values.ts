@@ -1,5 +1,5 @@
 import { forEachChild, parse, type FunctionNode, type Node, type NodeOf } from './ast.ts';
-import { ARG_MARK, BAG_MARK, ELEMENT_MARK, HOOK_NAME, LIST_MARK, descriptorChild } from './dialect.ts';
+import { ARG_MARK, BAG_MARK, ELEMENT_MARK, HOOK_NAME, LIST_MARK, descriptorChild, takesDescriptors } from './dialect.ts';
 import type { CallExpression, Expression, JSXElement, JSXOpeningElement, ObjectExpression, ObjectPattern, ParamPattern, Statement, VariableDeclarator } from 'oxc-parser';
 
 type Identifier = NodeOf<'Identifier'>;
@@ -23,7 +23,7 @@ const REACT_EXPORTS = new Set([...BUILTIN_HOOKS, 'createContext', 'forwardRef', 
 const EFFECT_HOOKS = new Set(['useEffect', 'useLayoutEffect', 'useInsertionEffect', 'useMemo']);
 const SYNTHETIC_EVENT = new Map([['isPropagationStopped', '$stopped'], ['isDefaultPrevented', '$prevented'], ['persist', '$persist']]);
 const MOUNT_CALLS = new Set(['render', 'rerender']);
-const HELPER_CALLS = new Set(['$prop', '$rest', '$field', '$restArg']);
+const HELPER_CALLS = new Set(['$prop', '$rest', '$field', '$restArg', '$renderArg']);
 
 const isSourceArg = (node: Node, parent: Node | undefined): boolean =>
   parent?.type === 'CallExpression' && parent.arguments[0] === node && parent.callee.type === 'Identifier' && SOURCE_FNS.has(parent.callee.name);
@@ -259,6 +259,7 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
   /** Above zero while the walk is inside a memo or a getter, where a shorthand read stays live. */
   let live = 0;
   const memoized = new Set<Node>();
+  const liveObjects = new Set<string>();
 
   /** Local names of the React namespace: `import * as React from 'react'` and `import React from 'react'`. */
   const reactNs = new Set<string>();
@@ -358,6 +359,7 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
     wrap(decl.init, '$memo(() => (', '))');
     memoized.add(decl.init);
     scope.vars.set(name, Kind.Derived);
+    if (init.type === 'ObjectExpression') liveObjects.add(name);
   };
 
   const declareBinding = (scope: Scope, decl: VariableDeclarator, declKind = 'let'): void => {
@@ -660,6 +662,20 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
     if (dialect && node.type === 'JSXElement') {
       const only = descriptorChild(node);
       if (only) descriptors.add(only.openingElement);
+      // `{cond ? <A /> : <B />}` as the only child: each branch is a descriptor too.
+      else if (takesDescriptors(node)) {
+        const kids = node.children.filter((c) => !(c.type === 'JSXText' && /^\s*$/.test(c.value)));
+        const c = kids.length === 1 ? kids[0]! : null;
+        if (c?.type === 'JSXExpressionContainer' && c.expression.type !== 'JSXEmptyExpression') markBranches(c.expression as Expression);
+      }
+    }
+
+    // `Children.map(children, (child) => <X>{child}</X>)` returns descriptors the caller can inspect.
+    if (dialect && node.type === 'CallExpression' && node.callee.type === 'MemberExpression' && node.callee.property.type === 'Identifier' && (node.callee.property.name === 'map' || node.callee.property.name === 'forEach')) {
+      const o = node.callee.object;
+      const isChildren = (o.type === 'Identifier' && o.name === 'Children') || (o.type === 'MemberExpression' && o.property.type === 'Identifier' && o.property.name === 'Children');
+      const f = node.arguments[1] && unwrap(node.arguments[1] as Expression);
+      if (isChildren && f && (f.type === 'ArrowFunctionExpression' || f.type === 'FunctionExpression')) markReturned(f);
     }
 
     if (dialect && node.type === 'Identifier') {
@@ -681,6 +697,14 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
       const k = scope.lookup(node.name);
       if (k !== Kind.Getter && k !== Kind.Derived) return;
       if (!isRead(node, parent) || isSourceArg(node, parent)) return;
+      // A memoized object handed to a prop function (a render prop) is passed live, so the render prop can follow its fields.
+      if (dialect && k === Kind.Derived && liveObjects.has(node.name) && parent?.type === 'CallExpression' && parent.arguments.includes(node as never) && parent.callee.type === 'Identifier' && !HELPER_CALLS.has(parent.callee.name)) {
+        const ck = scope.lookup(parent.callee.name);
+        if (ck === Kind.Derived || ck === Kind.Getter) {
+          wrap(node, '$live(', ')');
+          return;
+        }
+      }
       const call = parent?.type === 'CallExpression' && parent.callee === node ? parent : null;
       if (k === Kind.Getter && call && call.arguments.length === 0) return;
       if (effect && effect.depth > 0 && effect.outer.lookup(node.name) === k && parent?.type !== 'Property') {
@@ -893,6 +917,17 @@ export function unwrapGetterReads(code: string, filename = 'input.tsx', dialect 
   const isComponentTag = (n: JSXElement): boolean => {
     const nm = n.openingElement.name;
     return nm.type === 'JSXMemberExpression' || (nm.type === 'JSXIdentifier' && /^[A-Z]/.test(nm.name));
+  };
+
+  const markBranches = (e: Expression): void => {
+    const x = unwrap(e);
+    if (x.type === 'JSXElement') {
+      inserts.push({ pos: x.start, text: ELEMENT_MARK, bias: -1 });
+      descriptors.add(x.openingElement);
+    } else if (x.type === 'ConditionalExpression') {
+      markBranches(x.consequent);
+      markBranches(x.alternate);
+    } else if (x.type === 'LogicalExpression') markBranches(x.right);
   };
 
   /** Marks the elements a function returns, leaving the functions nested in it alone. */

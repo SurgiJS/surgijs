@@ -34,6 +34,8 @@ export const DIALECT_HELPERS: Readonly<Record<string, string>> = {
   $onChange: 'change',
   $isFn: 'isFn',
   $pair: 'pair',
+  $live: 'live',
+  $renderArg: 'renderArg',
   $stopped: 'stopped',
   $prevented: 'prevented',
   $persist: 'persist',
@@ -49,11 +51,14 @@ const jsxName = (n: JSXElement['openingElement']['name']): string =>
  * descriptor, so a component such as Radix's `Slot` can read its type and props and render it with
  * more props. Control-flow components and providers keep their children as they are.
  */
-export function descriptorChild(node: JSXElement): JSXElement | null {
+export function takesDescriptors(node: JSXElement): boolean {
   const tag = jsxName(node.openingElement.name);
-  if (!/^[A-Z]/.test(tag) && !tag.includes('.')) return null;
-  const short = tag.split('.').pop()!;
-  if (BUILTIN_TAGS.has(tag) || short === 'Provider') return null;
+  if (!/^[A-Z]/.test(tag) && !tag.includes('.')) return false;
+  return !BUILTIN_TAGS.has(tag) && tag.split('.').pop() !== 'Provider';
+}
+
+export function descriptorChild(node: JSXElement): JSXElement | null {
+  if (!takesDescriptors(node)) return null;
   let only: JSXElement | null = null;
   for (const c of node.children) {
     if (c.type === 'JSXText' && /^\s*$/.test(c.value) && c.value.includes('\n')) continue;
@@ -233,6 +238,30 @@ export function lowerReactComponents(code: string, filename: string, moduleName 
     }
   };
 
+  /**
+   * `render={({ a, b }) => …}` on a component, or `{({ a }) => …}` as its child: the component calling it may hand
+   * over a live object, so each destructured name reads the field as a getter and follows its changes.
+   */
+  const lowerRenderProp = (fn: FunctionNode): void => {
+    const p0 = fn.params[0];
+    if (!p0 || p0.type !== 'ObjectPattern' || !fn.body) return;
+    const simple = p0.properties.every(
+      (p) => p.type === 'RestElement' ? p.argument.type === 'Identifier' : !p.computed && (p.key.type === 'Identifier' || (p.key.type === 'Literal' && typeof p.key.value === 'string')) && (p.value.type === 'Identifier' || (p.value.type === 'AssignmentPattern' && p.value.left.type === 'Identifier')),
+    );
+    if (!simple) return;
+    const decls = ['$d0 = $renderArg($a0)', ...lowerPattern(p0, '$d0', '$field', '$restArg')];
+    edits.push(param(fn, p0, `$a0 ${ARG_MARK} = $none${newlines(p0.start, p0.end)}`));
+    const leading = `const ${decls.join(', ')};`;
+    const body = fn.body;
+    if (body.type === 'BlockStatement') edits.push({ start: body.start + 1, end: body.start + 1, text: ` ${leading}` });
+    else {
+      edits.push({ start: body.start, end: body.start, text: `{ ${leading} return (` });
+      edits.push({ start: body.end, end: body.end, text: '); }' });
+    }
+  };
+
+  const renderProps = new Set<Node>();
+
   const lowerDeclaration = (st: Node, bag: string): void => {
     if (st.type !== 'VariableDeclaration') return;
     const d: VariableDeclaration = st;
@@ -249,6 +278,22 @@ export function lowerReactComponents(code: string, filename: string, moduleName 
 
   const walk = (n: Node, parent: Node | undefined): void => {
     mark(n, parent);
+    if (n.type === 'JSXElement' && takesDescriptors(n)) {
+      const fnOf = (e: Node): Node | null => {
+        while (e.type === 'ParenthesizedExpression') e = e.expression;
+        return e.type === 'ArrowFunctionExpression' ? e : null;
+      };
+      for (const a of n.openingElement.attributes) {
+        if (a.type !== 'JSXAttribute' || a.value?.type !== 'JSXExpressionContainer' || a.name.type !== 'JSXIdentifier' || /^(on[A-Z]|ref$)/.test(a.name.name)) continue;
+        const f = a.value.expression.type === 'JSXEmptyExpression' ? null : fnOf(a.value.expression);
+        if (f) renderProps.add(f);
+      }
+      for (const c of n.children) {
+        const f = c.type === 'JSXExpressionContainer' && c.expression.type !== 'JSXEmptyExpression' ? fnOf(c.expression) : null;
+        if (f) renderProps.add(f);
+      }
+    }
+    if (isFunctionLike(n) && renderProps.has(n)) lowerRenderProp(n);
     if (isFunctionLike(n) && components.has(n)) lowerComponent(n);
     else if (isFunctionLike(n) && hooks.has(n)) lowerHook(n);
     if (n.type === 'ImportDeclaration' && (n.source.value === 'react' || n.source.value === 'react-dom') && n.importKind !== 'type')

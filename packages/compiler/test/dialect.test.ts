@@ -191,3 +191,29 @@ describe('dialect: react', () => {
     });
   });
 });
+
+describe('render props', () => {
+  it('reads the destructured argument of a render prop through fields of a live argument', () => {
+    const out = react(`
+      const view = () => <Box render={({ open }) => <><A />{open && <B />}</>} />;
+    `);
+    expect(out).toContain('$renderArg($a0)');
+    expect(out).toContain('$field($d0, "open")');
+    expect(out).toContain('_$memo(() => open() &&');
+  });
+
+  it('hands a memoized object to a prop function as a live object', () => {
+    const out = react(`
+      function Root({ render, a }) {
+        const ctx = { a, b: 1 };
+        return <div>{render(ctx)}</div>;
+      }
+    `);
+    expect(out).toContain('$live(ctx)');
+  });
+
+  it('leaves event handlers with destructured events alone', () => {
+    const out = react(`const view = () => <Button onClick={({ target }) => target} />;`);
+    expect(out).not.toContain('$renderArg');
+  });
+});
