@@ -1,5 +1,5 @@
 import { devComponent, devNode } from './dev';
-import { createRenderEffect, untrack } from './reactivity';
+import { createRenderEffect, onCleanup, untrack } from './reactivity';
 import { warn } from './warn';
 
 type Claim = (html: string, flags: number) => Node | null;
@@ -289,9 +289,11 @@ function setStyle(s: CSSStyleDeclaration, k: string, x: string | number | null |
   } else (s as unknown as Record<string, unknown>)[k] = x == null ? '' : x;
 }
 
-export function use<T>(ref: ((el: T) => void) | { current: T | null } | null | undefined, el: T): void {
-  if (typeof ref === 'function') ref(el);
-  else if (ref) ref.current = el;
+export function use<T>(ref: ((el: T) => unknown) | { current: T | null } | null | undefined, el: T): void {
+  if (typeof ref === 'function') {
+    const cleanup = ref(el);
+    if (typeof cleanup === 'function') onCleanup(cleanup as () => void);
+  } else if (ref) ref.current = el;
 }
 
 const delegated = new Set<string>();
@@ -368,14 +370,20 @@ export function setProp(el: Element, k: string, v: unknown): void {
   else if (k.startsWith('attr:')) attr(el, k.slice(5), v);
   else if (k.startsWith('prop:')) (el as unknown as Record<string, unknown>)[k.slice(5)] = v;
   else if (k.includes(':')) attrNS(el, k, v);
-  else if (k in el && !k.includes('-')) (el as unknown as Record<string, unknown>)[k] = v;
-  else attr(el, k, v);
+  else if (k in el && !k.includes('-')) {
+    try {
+      (el as unknown as Record<string, unknown>)[k] = v;
+    } catch {
+      // A read-only property such as `input.form` is set as the attribute.
+      attr(el, k, v);
+    }
+  } else attr(el, k, v);
 }
 
 function listen(el: Element, k: string, v: unknown): boolean {
   if (k[0] !== 'o' || k[1] !== 'n') return false;
   if (k[2] === ':') {
-    el.addEventListener(k.slice(3), v as EventListener);
+    el.addEventListener(k.slice(3), v as EventListener, !!(v as { capture?: boolean }).capture);
     return true;
   }
   const c = k[2]!;

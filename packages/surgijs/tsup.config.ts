@@ -3,6 +3,7 @@ import { defineConfig, type Options } from 'tsup';
 const entry = {
   index: 'src/index.ts',
   internal: 'src/internal.ts',
+  react: 'src/react.ts',
   'jsx-runtime': 'src/jsx-runtime.ts',
   'jsx-dev-runtime': 'src/jsx-dev-runtime.ts',
   hydrate: 'src/hydrate.ts',

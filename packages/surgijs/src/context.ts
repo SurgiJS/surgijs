@@ -1,4 +1,4 @@
-import { createRoot, getOwner, onCleanup, untrack, type Accessor } from './reactivity';
+import { createRoot, getOwner, onCleanup, runWithOwner, untrack, type Accessor, type OwnerNode } from './reactivity';
 import type { JSX } from './jsx-runtime';
 
 export interface ProviderProps<T> {
@@ -22,15 +22,22 @@ export function createContext<T>(defaultValue: T): Context<T> {
     const v = props.value;
     const get = typeof v === 'function' ? (v as Accessor<T>) : () => v;
     let dispose!: () => void;
+    let root!: OwnerNode;
+    // A function the children return runs later, outside this call; it runs under the provider's owner to see the value.
+    const own = (v: JSX.Element): JSX.Element => (typeof v === 'function'
+        ? () => own(runWithOwner(root, v as () => JSX.Element))
+        : Array.isArray(v)
+          ? v.map(own)
+          : v);
     const out = createRoot((d) => {
       dispose = d;
-      const owner = getOwner()!;
-      owner.k = Object.assign(Object.create(owner.k), { [id]: get });
+      root = getOwner()!;
+      root.k = Object.assign(Object.create(root.k), { [id]: get });
       const c = props.children;
       return untrack(() => (typeof c === 'function' ? (c as () => JSX.Element)() : c));
     });
     onCleanup(dispose);
-    return out;
+    return own(out);
   };
   return { id, defaultValue, Provider };
 }

@@ -42,10 +42,51 @@ export function lazy(get: Accessor<Record<string, unknown> | null | undefined>):
   return out;
 }
 
+/** `aria-*` and `data-*` attributes keep a boolean as the text `"true"` or `"false"`, as React writes it. */
+export function str(value: unknown): unknown {
+  return value === true || value === false ? '' + value : value;
+}
+
+const isText = (k: string): boolean => k.startsWith('aria-') || k.startsWith('data-');
+
+const lastSeen = /* @__PURE__ */ new WeakMap<object, unknown>();
+const verdicts = /* @__PURE__ */ new WeakMap<Event, boolean>();
+
+/** Whether `e` changed the value of its form control: the one decision React makes once per event, however many `onChange` handlers sit above. */
+function changes(e: Event): boolean {
+  let yes = verdicts.get(e);
+  if (yes === undefined) {
+    const t = e.target as HTMLInputElement;
+    const { tagName, type } = t;
+    const checkable = tagName === 'INPUT' && (type === 'checkbox' || type === 'radio');
+    const own = checkable ? 'click' : tagName === 'INPUT' ? (type === 'file' ? 'change' : 'input') : tagName === 'TEXTAREA' ? 'input' : tagName === 'SELECT' ? 'change' : '';
+    yes = e.bubbles && e.type === own;
+    if (yes && own !== 'change') {
+      const now = checkable ? t.checked : t.value;
+      yes = now !== (lastSeen.has(t) ? lastSeen.get(t) : checkable ? t.defaultChecked : t.defaultValue);
+      lastSeen.set(t, now);
+    }
+    verdicts.set(e, yes);
+  }
+  return yes;
+}
+
+/**
+ * React's `onChange` as listeners: it fires for the form controls below the element when their value
+ * changes, on `input` for text, `click` for a checkbox or radio, `change` otherwise, when the event bubbles.
+ * The listeners capture, so a descendant that stops propagation still reports its change.
+ */
+export function change(handler: ((e: Event) => void) | null | undefined): Record<string, unknown> {
+  if (!handler) return {};
+  const listener = Object.assign((e: Event) => changes(e) && handler(e), { capture: true });
+  return { 'on:change': listener, 'on:input': listener, 'on:click': listener };
+}
+
 /** A bag as the props `spread` takes onto an element: handlers are called through the getter. */
 export function unbag(bag: PropsBag): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const k in bag) out[k] = isHandler(k) ? (...args: unknown[]) => bag[k]()?.(...args) : bag[k];
+  for (const k in bag) out[k] = isHandler(k) ? (...args: unknown[]) => bag[k]()?.(...args) : isText(k) ? () => str(bag[k]()) : bag[k];
+  if (out.onChange) Object.assign(out, change(out.onChange as (e: Event) => void), { onChange: undefined });
   return out;
 }
 
@@ -110,5 +151,66 @@ export function el(type: Element['type'], props: PropsBag): Element {
 }
 
 export const isElement = (value: unknown): value is Element => typeof value === 'function' && (value as Element).$$el === true;
+
+/** `event.isPropagationStopped()`, `event.isDefaultPrevented()` and `event.persist()` of a React synthetic event, on the native event. */
+export const stopped = (e: Event): boolean => e.cancelBubble;
+export const prevented = (e: Event): boolean => e.defaultPrevented;
+export const persist = (): void => {};
+
+/** What a hook is called with: a getter, and for an object or array literal also its parts as getters. */
+type Arg = Accessor<any> & { b?: PropsBag | Accessor<any>[] };
+
+/** A hook argument or result written as `{ a, b }` or `[a, b]`: a getter of the value that also exposes the getters of its parts. */
+export function bag(parts: PropsBag): Arg {
+  const get: Arg = () => {
+    const out: PropsBag = {};
+    for (const k in parts) out[k] = parts[k]();
+    return out;
+  };
+  get.b = parts;
+  return get;
+}
+
+export function tup(parts: Accessor<unknown>[]): Arg {
+  const get: Arg = () => parts.map((p) => p());
+  get.b = parts;
+  return get;
+}
+
+/** A getter that always returns `undefined`: the value of a hook parameter that was not passed. */
+export const none = (): undefined => undefined;
+
+/**
+ * Getter of `key` in the value behind `arg`, or of the whole value when `key` is omitted;
+ * `dflt()` replaces `undefined`. An argument written as a literal hands over the getter of the part itself.
+ */
+export function field(arg: Arg, key?: string | number, dflt?: () => unknown): Accessor<any> {
+  let get: Accessor<any>;
+  if (key === undefined) get = arg;
+  else if (arg.b) get = (arg.b as PropsBag)[key] ?? none;
+  else get = createMemo(() => (arg() as PropsBag | null | undefined)?.[key]);
+  if (!dflt) return get;
+  return () => {
+    const v = get();
+    return v === undefined ? dflt() : v;
+  };
+}
+
+/** The parts of an object argument except `omit`, as a bag of getters. */
+export function restArg(arg: Arg, omit: readonly string[]): PropsBag {
+  return rest((arg.b as PropsBag | undefined) ?? lazy(arg), omit);
+}
+
+/** The values of the arguments a hook received through `...args`. */
+export function list(args: Accessor<unknown>[]): unknown[] {
+  return args.map((a) => a());
+}
+
+/** A bag as a plain object of the values it holds now. */
+export function values(props: PropsBag): PropsBag {
+  const out: PropsBag = {};
+  for (const k in props) out[k] = k === 'ref' ? props[k] : props[k]();
+  return out;
+}
 
 export { createMemo as memo };
