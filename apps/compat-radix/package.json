@@ -6,6 +6,7 @@
   "scripts": {
     "setup": "node setup.mjs",
     "test": "node run.mjs",
+    "test:native": "node run-native.mjs",
     "bench": "node bench/run.mjs"
   },
   "devDependencies": {

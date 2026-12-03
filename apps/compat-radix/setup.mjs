@@ -27,7 +27,55 @@ export function setup() {
   writeFileSync(workspace, yaml);
 
   writeFileSync(join(radixDir, 'vitest.surgi.config.mts'), vitestConfig(join(here, '../../packages/compiler/src/vite.ts')));
+  writeNativeConfig();
   run('pnpm', ['install', '--no-frozen-lockfile', '--config.confirmModulesPurge=false'], radixDir);
+}
+
+/** Config for the native run: Radix sources compiled with `dialect: 'react'` onto @surgijs/core. */
+export function writeNativeConfig() {
+  writeFileSync(
+    join(radixDir, 'vitest.native.config.mts'),
+    nativeConfig({
+      compiler: join(here, '../../packages/compiler/src/vite.ts'),
+      workspace: join(here, '../../tools/vite-workspace.ts'),
+      native: join(here, 'native'),
+    }),
+  );
+}
+
+function nativeConfig({ compiler, workspace, native }) {
+  return `import { join } from 'node:path';
+import { defineConfig } from 'vitest/config';
+import surgi from ${JSON.stringify(compiler)};
+import { workspaceSources } from ${JSON.stringify(workspace)};
+
+const native = ${JSON.stringify(native)};
+const core = ${JSON.stringify(join(here, '../../packages/surgijs/src'))};
+
+export default defineConfig({
+  plugins: [surgi({ dialect: 'react', include: (id) => /\\.[jt]sx?$/.test(id) && !id.includes('/node_modules/') && id.startsWith(process.cwd() + '/') })],
+  resolve: {
+    conditions: workspaceSources.resolve.conditions,
+    alias: [
+      { find: /^@surgijs\\/core\\/internal$/, replacement: join(core, 'internal.ts') },
+      { find: /^@surgijs\\/core$/, replacement: join(core, 'index.ts') },
+      { find: /^@radix-ui\\/react-slot$/, replacement: join(native, 'slot.ts') },
+      { find: /^react$/, replacement: join(native, 'react.ts') },
+      { find: /^react-dom$/, replacement: join(native, 'react-dom.ts') },
+      { find: /^@testing-library\\/react$/, replacement: join(native, 'testing-library.ts') },
+      { find: /^@testing-library\\/dom$/, replacement: join(process.cwd(), 'node_modules/@testing-library/dom') },
+    ],
+  },
+  ssr: workspaceSources.ssr,
+  server: { fs: { strict: false } },
+  test: {
+    name: 'native',
+    setupFiles: ['./scripts/setup-tests.ts'],
+    environment: 'jsdom',
+    include: ['packages/react/{label,separator}/src/**/*.test.tsx'],
+  },
+});
+`;
 }
 
 /** Radix's own `unit` and `rsc` projects, with every `.tsx` file compiled by @surgijs/compiler. */
